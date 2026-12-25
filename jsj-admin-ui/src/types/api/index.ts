@@ -17,6 +17,9 @@ export * from "./system/dict";
 export * from "./system/config";
 export * from "./system/notice";
 
+// dd 业务模块
+export * from "./dd/category";
+
 // monitor 模块
 export * from "./monitor/cache";
 export * from "./monitor/job";

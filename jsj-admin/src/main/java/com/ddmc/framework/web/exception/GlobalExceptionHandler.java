@@ -14,6 +14,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import com.ddmc.common.constant.HttpStatus;
 import com.ddmc.common.core.domain.AjaxResult;
 import com.ddmc.common.core.text.Convert;
+import com.ddmc.common.exception.BusinessException;
 import com.ddmc.common.exception.DemoModeException;
 import com.ddmc.common.exception.ServiceException;
 import com.ddmc.common.utils.StringUtils;
@@ -59,6 +60,18 @@ public class GlobalExceptionHandler
     public AjaxResult handleServiceException(ServiceException e, HttpServletRequest request)
     {
         log.error(e.getMessage(), e);
+        Integer code = e.getCode();
+        return StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage()) : AjaxResult.error(e.getMessage());
+    }
+
+    /**
+     * 业务异常（jsj-service 共享业务层抛出的 BusinessException）
+     */
+    @ExceptionHandler(BusinessException.class)
+    public AjaxResult handleBusinessException(BusinessException e, HttpServletRequest request)
+    {
+        String requestURI = request.getRequestURI();
+        log.warn("请求地址'{}',业务校验未通过'{}'", requestURI, e.getMessage());
         Integer code = e.getCode();
         return StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage()) : AjaxResult.error(e.getMessage());
     }
