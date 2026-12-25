@@ -15,6 +15,7 @@ import com.ddmc.common.core.controller.BaseController;
 import com.ddmc.common.core.domain.AjaxResult;
 import com.ddmc.common.core.page.TableDataInfo;
 import com.ddmc.common.enums.BusinessType;
+import com.ddmc.common.utils.html.HtmlSanitizer;
 import com.ddmc.service.dto.product.ProductDetailVo;
 import com.ddmc.service.dto.product.ProductListQuery;
 import com.ddmc.service.dto.product.ProductListVo;
@@ -46,6 +47,8 @@ public class DdProductController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(ProductListQuery query)
     {
+        // 分类及子分类ID解析会执行查询，必须在开启分页之前完成，保证分页作用于商品列表 SQL
+        ddProductService.prepareQuery(query);
         startPage();
         List<ProductListVo> list = ddProductService.selectProductList(query);
         return getDataTable(list);
@@ -82,6 +85,8 @@ public class DdProductController extends BaseController
     {
         command.setId(null);
         command.setOperatorId(getUserId());
+        // 富文本详情统一净化，防止存储型 XSS
+        command.setDetailContent(HtmlSanitizer.cleanRichText(command.getDetailContent()));
         Long id = ddProductService.saveProduct(command);
         return success(id);
     }
@@ -99,6 +104,8 @@ public class DdProductController extends BaseController
             return error("商品ID不能为空");
         }
         command.setOperatorId(getUserId());
+        // 富文本详情统一净化，防止存储型 XSS
+        command.setDetailContent(HtmlSanitizer.cleanRichText(command.getDetailContent()));
         ddProductService.saveProduct(command);
         return success();
     }

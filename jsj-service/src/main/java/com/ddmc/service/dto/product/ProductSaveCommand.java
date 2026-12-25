@@ -63,6 +63,9 @@ public class ProductSaveCommand implements Serializable {
     @ApiModelProperty(value = "推荐状态：0否，1是")
     private Integer isRecommend;
 
+    @ApiModelProperty(value = "乐观锁版本号：编辑保存时必须回传详情中的版本号，新增无需传")
+    private Integer version;
+
     @ApiModelProperty(value = "销售规格列表，为空表示无规格（单规格）商品")
     private List<SpecItem> specs = new ArrayList<>();
 

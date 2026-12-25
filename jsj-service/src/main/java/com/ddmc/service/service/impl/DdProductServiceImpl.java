@@ -60,8 +60,12 @@ import java.util.regex.Pattern;
  *     <li>SPU、规格、规格值、SKU、SKU规格关联、图片统一由本服务在同一个事务中维护</li>
  *     <li>无规格商品生成唯一默认SKU，spec_key = DEFAULT；多规格商品的 spec_key 由后端按规格ID与规格值ID规范化生成</li>
  *     <li>同一SPU下规格组合不重复，SKU必须完整覆盖全部规格组合</li>
- *     <li>编辑时保留原有有效SKU及其ID；被业务引用的SKU仅允许停用，不删除</li>
+ *     <li>已存在的SKU保持稳定ID与规格含义：规格组合未变化时保留原SKU ID与配置；不允许把旧SKU ID复用到不同规格组合</li>
+ *     <li>被订单/购物车/库存/评价引用的SKU：禁止物理删除，禁止修改规格组合，仅允许修改价格等普通信息与停用</li>
+ *     <li>被业务引用的SKU所依赖的规格、规格值及关联记录不允许删除或改名</li>
  *     <li>商品编码、SKU编码、条码全局唯一（包含已逻辑删除数据占用的值）</li>
+ *     <li>新增商品固定为草稿；普通保存不允许修改上下架状态；上下架/推荐通过独立接口并校验版本号</li>
+ *     <li>SPU使用 version 字段做乐观锁，更新失败整体回滚并给出明确提示</li>
  *     <li>上架前校验分类有效、至少一个启用SKU、售价合法、规格关系完整、存在有效展示图</li>
  *     <li>金额字段统一使用人民币“分”（Long）</li>
  * </ul>
@@ -95,6 +99,8 @@ public class DdProductServiceImpl implements IDdProductService {
     private static final int MAX_URL_LENGTH = 512;
     private static final int MAX_DETAIL_CONTENT_LENGTH = 1000000;
     private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]+$");
+    /** 并发冲突统一提示 */
+    private static final String CONFLICT_MESSAGE = "商品信息已被其他操作修改，请刷新页面后重试";
 
     @Resource
     private IDdProductSpuService ddProductSpuService;
@@ -127,12 +133,19 @@ public class DdProductServiceImpl implements IDdProductService {
     // ==================== 查询 ====================
 
     @Override
-    public List<ProductListVo> selectProductList(ProductListQuery query) {
-        ProductListQuery condition = query == null ? new ProductListQuery() : query;
+    public void prepareQuery(ProductListQuery query) {
+        if (query == null) {
+            return;
+        }
         // categoryIds 只由服务层按分类树计算，忽略前端直接传入的值
-        condition.setCategoryIds(condition.getCategoryId() == null
-                ? null : collectCategoryIds(condition.getCategoryId()));
-        return ddProductSpuMapper.selectProductList(condition);
+        query.setCategoryIds(query.getCategoryId() == null
+                ? null : collectCategoryIds(query.getCategoryId()));
+    }
+
+    @Override
+    public List<ProductListVo> selectProductList(ProductListQuery query) {
+        // 仅执行商品列表 SQL，不做任何额外查询，避免干扰调用方已开启的分页
+        return ddProductSpuMapper.selectProductList(query == null ? new ProductListQuery() : query);
     }
 
     @Override
@@ -157,6 +170,7 @@ public class DdProductServiceImpl implements IDdProductService {
         vo.setDetailContent(spu.getDetailContent());
         vo.setPublishStatus(spu.getPublishStatus());
         vo.setIsRecommend(spu.getIsRecommend());
+        vo.setVersion(spu.getVersion());
         vo.setCreateTime(spu.getCreateTime());
         vo.setUpdateTime(spu.getUpdateTime());
 
@@ -249,6 +263,7 @@ public class DdProductServiceImpl implements IDdProductService {
             skuVo.setSortOrder(sku.getSortOrder());
             skuVo.setSpecKey(sku.getSpecKey());
             skuVo.setImageUrl(skuImageMap.get(sku.getId()));
+            skuVo.setReferenced(ddProductSkuMapper.countBusinessRefs(sku.getId()) > 0);
             Map<Long, Long> specValueMap = skuSpecValueMap.getOrDefault(sku.getId(), Collections.emptyMap());
             List<String> specTexts = new ArrayList<>();
             for (DdProductSpec spec : specs) {
@@ -294,12 +309,26 @@ public class DdProductServiceImpl implements IDdProductService {
         String storageDesc = normalizeText(command.getStorageDesc());
         String detailContent = command.getDetailContent() == null ? "" : command.getDetailContent();
         int storageType = command.getStorageType() == null ? 0 : command.getStorageType();
-        int publishStatus = command.getPublishStatus() == null
-                ? (existing == null ? PUBLISH_STATUS_DRAFT : safeInt(existing.getPublishStatus(), PUBLISH_STATUS_DRAFT))
-                : command.getPublishStatus();
         int isRecommend = command.getIsRecommend() == null
                 ? (existing == null ? 0 : safeInt(existing.getIsRecommend(), 0))
                 : command.getIsRecommend();
+
+        // 状态控制：新增固定为草稿；编辑不允许通过普通保存接口修改上下架状态
+        int publishStatus;
+        if (creating) {
+            publishStatus = PUBLISH_STATUS_DRAFT;
+        } else {
+            int currentStatus = safeInt(existing.getPublishStatus(), PUBLISH_STATUS_DRAFT);
+            if (command.getPublishStatus() != null && command.getPublishStatus() != currentStatus) {
+                throw new BusinessException("商品上下架状态请通过上架/下架操作变更");
+            }
+            publishStatus = currentStatus;
+        }
+        // 乐观锁：编辑必须携带详情返回的版本号
+        Integer clientVersion = command.getVersion();
+        if (!creating && clientVersion == null) {
+            throw new BusinessException("商品版本号不能为空，请刷新页面后重试");
+        }
 
         validateBasicFields(spuCode, spuName, subtitle, brandName, originPlace, storageDesc, detailContent,
                 storageType, publishStatus, isRecommend);
@@ -328,26 +357,29 @@ public class DdProductServiceImpl implements IDdProductService {
         List<String> displayUrls = normalizeImageUrls(command.getDisplayImages(), "展示图");
         List<String> detailUrls = normalizeImageUrls(command.getDetailImages(), "详情图");
 
-        // ---------- 5. 上架校验（基于本次提交数据） ----------
+        // ---------- 5. 已上架商品编辑后仍需满足上架条件 ----------
         if (publishStatus == PUBLISH_STATUS_ONLINE) {
             validatePublishableForSave(category, skuItems, displayUrls);
         }
 
-        // ---------- 6. 写入 SPU ----------
-        DdProductSpu spu = new DdProductSpu();
-        spu.setCategoryId(categoryId);
-        spu.setSpuCode(spuCode);
-        spu.setSpuName(spuName);
-        spu.setSubtitle(subtitle);
-        spu.setBrandName(brandName);
-        spu.setOriginPlace(originPlace);
-        spu.setStorageType(storageType);
-        spu.setStorageDesc(storageDesc);
-        spu.setDetailContent(detailContent);
-        spu.setPublishStatus(publishStatus);
-        spu.setIsRecommend(isRecommend);
+        // ---------- 6. 已有SKU及业务引用快照 ----------
+        SaveContext ctx = buildSaveContext(creating ? null : existing.getId());
+
+        // ---------- 7. 写入 SPU（编辑时校验旧版本号并原子递增） ----------
         Long spuId;
         if (creating) {
+            DdProductSpu spu = new DdProductSpu();
+            spu.setCategoryId(categoryId);
+            spu.setSpuCode(spuCode);
+            spu.setSpuName(spuName);
+            spu.setSubtitle(subtitle);
+            spu.setBrandName(brandName);
+            spu.setOriginPlace(originPlace);
+            spu.setStorageType(storageType);
+            spu.setStorageDesc(storageDesc);
+            spu.setDetailContent(detailContent);
+            spu.setPublishStatus(PUBLISH_STATUS_DRAFT);
+            spu.setIsRecommend(isRecommend);
             spu.setSortOrder(0);
             spu.setVersion(0);
             spu.setIsDelete(0);
@@ -361,25 +393,41 @@ public class DdProductServiceImpl implements IDdProductService {
             }
             spuId = spu.getId();
         } else {
-            spu.setId(existing.getId());
-            spu.setVersion(safeInt(existing.getVersion(), 0) + 1);
-            spu.setUpdateBy(operatorId);
+            LambdaUpdateWrapper<DdProductSpu> updateWrapper = Wrappers.<DdProductSpu>lambdaUpdate()
+                    .eq(DdProductSpu::getId, existing.getId())
+                    .eq(DdProductSpu::getVersion, clientVersion)
+                    .set(DdProductSpu::getCategoryId, categoryId)
+                    .set(DdProductSpu::getSpuCode, spuCode)
+                    .set(DdProductSpu::getSpuName, spuName)
+                    .set(DdProductSpu::getSubtitle, subtitle)
+                    .set(DdProductSpu::getBrandName, brandName)
+                    .set(DdProductSpu::getOriginPlace, originPlace)
+                    .set(DdProductSpu::getStorageType, storageType)
+                    .set(DdProductSpu::getStorageDesc, storageDesc)
+                    .set(DdProductSpu::getDetailContent, detailContent)
+                    .set(DdProductSpu::getIsRecommend, isRecommend)
+                    .set(DdProductSpu::getUpdateBy, operatorId)
+                    .setSql("version = version + 1");
+            boolean updated;
             try {
-                ddProductSpuService.updateById(spu);
+                updated = ddProductSpuService.update(updateWrapper);
             } catch (DuplicateKeyException e) {
                 log.warn("修改商品触发唯一约束冲突, spuId={}, spuCode={}", existing.getId(), spuCode, e);
                 throw new BusinessException("商品编码已存在：" + spuCode);
             }
+            if (!updated) {
+                throw new BusinessException(CONFLICT_MESSAGE);
+            }
             spuId = existing.getId();
         }
 
-        // ---------- 7. 写入规格（规格 / 规格值） ----------
-        SpecWriteResult specResult = saveSpecs(spuId, specItems, operatorId);
+        // ---------- 8. 写入规格（规格 / 规格值） ----------
+        SpecWriteResult specResult = saveSpecs(ctx, spuId, specItems, operatorId);
 
-        // ---------- 8. 写入 SKU 及 SKU 规格关联 ----------
-        Map<Long, String> skuImageUrls = saveSkus(spuId, skuItems, specItems, specResult, operatorId);
+        // ---------- 9. 写入 SKU 及 SKU 规格关联 ----------
+        Map<Long, String> skuImageUrls = saveSkus(ctx, spuId, skuItems, specItems, specResult, operatorId);
 
-        // ---------- 9. 写入图片 ----------
+        // ---------- 10. 写入图片 ----------
         saveImages(spuId, displayUrls, detailUrls, skuImageUrls, operatorId);
 
         return spuId;
@@ -410,12 +458,17 @@ public class DdProductServiceImpl implements IDdProductService {
         if (publishStatus == PUBLISH_STATUS_ONLINE) {
             validatePublishable(spu);
         }
-        DdProductSpu update = new DdProductSpu();
-        update.setId(id);
-        update.setPublishStatus(publishStatus);
-        update.setVersion(safeInt(spu.getVersion(), 0) + 1);
-        update.setUpdateBy(operatorId);
-        return ddProductSpuService.updateById(update);
+        // 乐观锁：校验当前版本号并原子递增，避免覆盖并发编辑
+        LambdaUpdateWrapper<DdProductSpu> updateWrapper = Wrappers.<DdProductSpu>lambdaUpdate()
+                .eq(DdProductSpu::getId, id)
+                .eq(DdProductSpu::getVersion, safeInt(spu.getVersion(), 0))
+                .set(DdProductSpu::getPublishStatus, publishStatus)
+                .set(DdProductSpu::getUpdateBy, operatorId)
+                .setSql("version = version + 1");
+        if (!ddProductSpuService.update(updateWrapper)) {
+            throw new BusinessException(CONFLICT_MESSAGE);
+        }
+        return true;
     }
 
     @Override
@@ -434,11 +487,16 @@ public class DdProductServiceImpl implements IDdProductService {
         if (Objects.equals(spu.getIsRecommend(), isRecommend)) {
             return true;
         }
-        DdProductSpu update = new DdProductSpu();
-        update.setId(id);
-        update.setIsRecommend(isRecommend);
-        update.setUpdateBy(operatorId);
-        return ddProductSpuService.updateById(update);
+        LambdaUpdateWrapper<DdProductSpu> updateWrapper = Wrappers.<DdProductSpu>lambdaUpdate()
+                .eq(DdProductSpu::getId, id)
+                .eq(DdProductSpu::getVersion, safeInt(spu.getVersion(), 0))
+                .set(DdProductSpu::getIsRecommend, isRecommend)
+                .set(DdProductSpu::getUpdateBy, operatorId)
+                .setSql("version = version + 1");
+        if (!ddProductSpuService.update(updateWrapper)) {
+            throw new BusinessException(CONFLICT_MESSAGE);
+        }
+        return true;
     }
 
     // ==================== 基础校验 ====================
@@ -782,26 +840,105 @@ public class DdProductServiceImpl implements IDdProductService {
     // ==================== 规格写入 ====================
 
     /**
-     * 写入规格与规格值，返回 clientKey 与数据库ID的映射
+     * 写入规格与规格值，返回 clientKey 与数据库ID的映射。
+     * <p>先校验归属与业务引用保护，再移除未保留数据（物理删除以释放唯一约束），最后写入。</p>
      */
-    private SpecWriteResult saveSpecs(Long spuId, List<ProductSaveCommand.SpecItem> specItems, Long operatorId) {
-        SpecWriteResult result = new SpecWriteResult();
+    private SpecWriteResult saveSpecs(SaveContext ctx, Long spuId, List<ProductSaveCommand.SpecItem> specItems, Long operatorId) {
+        // 1. 请求内ID重复校验
+        Set<Long> requestSpecIds = new HashSet<>();
+        Set<Long> requestValueIds = new HashSet<>();
+        for (ProductSaveCommand.SpecItem item : specItems) {
+            if (item.getId() != null && !requestSpecIds.add(item.getId())) {
+                throw new BusinessException("规格ID重复：" + item.getId());
+            }
+            for (ProductSaveCommand.ValueItem value : item.getValues()) {
+                if (value.getId() != null && !requestValueIds.add(value.getId())) {
+                    throw new BusinessException("规格值ID重复：" + value.getId());
+                }
+            }
+        }
+
+        // 2. 加载已有规格/规格值快照
         List<DdProductSpec> existingSpecs = listSpecs(spuId);
         Map<Long, DdProductSpec> existingSpecMap = new HashMap<>();
         for (DdProductSpec spec : existingSpecs) {
             existingSpecMap.put(spec.getId(), spec);
         }
-        Set<Long> keptSpecIds = new HashSet<>();
+        Map<Long, List<DdProductSpecValue>> existingValuesBySpec = new HashMap<>();
+        Map<Long, DdProductSpecValue> existingValueMap = new HashMap<>();
+        for (DdProductSpecValue value : listSpecValues(existingSpecs)) {
+            existingValuesBySpec.computeIfAbsent(value.getSpecId(), key -> new ArrayList<>()).add(value);
+            existingValueMap.put(value.getId(), value);
+        }
 
+        // 3. 校验请求中的ID归属及名称变更保护（已被业务引用的SKU依赖的规格/规格值不允许改名）
+        for (ProductSaveCommand.SpecItem item : specItems) {
+            String specName = normalizeText(item.getSpecName());
+            if (item.getId() != null) {
+                DdProductSpec old = existingSpecMap.get(item.getId());
+                if (old == null) {
+                    throw new BusinessException("规格不存在或不属于当前商品：" + specName);
+                }
+                if (ctx.protectedSpecIds.contains(old.getId()) && !old.getSpecName().equals(specName)) {
+                    throw new BusinessException("规格「" + old.getSpecName() + "」已被存在业务引用的SKU使用，不允许修改名称");
+                }
+            }
+            for (ProductSaveCommand.ValueItem valueItem : item.getValues()) {
+                if (valueItem.getId() == null) {
+                    continue;
+                }
+                String valueName = normalizeText(valueItem.getValueName());
+                DdProductSpecValue oldValue = existingValueMap.get(valueItem.getId());
+                if (oldValue == null || item.getId() == null || !Objects.equals(oldValue.getSpecId(), item.getId())) {
+                    throw new BusinessException("规格值不存在或不属于当前规格：" + valueName);
+                }
+                if (ctx.protectedValueIds.contains(oldValue.getId()) && !oldValue.getValueName().equals(valueName)) {
+                    throw new BusinessException("规格值「" + oldValue.getValueName() + "」已被存在业务引用的SKU使用，不允许修改名称");
+                }
+            }
+        }
+
+        // 4. 校验未保留的规格/规格值是否被业务引用的SKU依赖
+        for (DdProductSpec old : existingSpecs) {
+            if (!requestSpecIds.contains(old.getId())) {
+                if (ctx.protectedSpecIds.contains(old.getId())) {
+                    throw new BusinessException("规格「" + old.getSpecName() + "」已被存在业务引用的SKU使用，不能删除");
+                }
+                continue;
+            }
+            Set<Long> keptValueIds = collectKeptValueIds(specItems, old.getId());
+            for (DdProductSpecValue oldValue : existingValuesBySpec.getOrDefault(old.getId(), Collections.emptyList())) {
+                if (!keptValueIds.contains(oldValue.getId()) && ctx.protectedValueIds.contains(oldValue.getId())) {
+                    throw new BusinessException("规格值「" + oldValue.getValueName() + "」已被存在业务引用的SKU使用，不能删除");
+                }
+            }
+        }
+
+        // 5. 删除未保留的规格/规格值（规格/规格值/关联为聚合内数据，物理删除以释放唯一约束）
+        for (DdProductSpec old : existingSpecs) {
+            if (!requestSpecIds.contains(old.getId())) {
+                ddProductSkuSpecMapper.deletePhysicallyBySpecId(old.getId());
+                ddProductSpecValueMapper.deletePhysicallyBySpecId(old.getId());
+                ddProductSpecMapper.deletePhysicallyById(old.getId());
+                continue;
+            }
+            Set<Long> keptValueIds = collectKeptValueIds(specItems, old.getId());
+            for (DdProductSpecValue oldValue : existingValuesBySpec.getOrDefault(old.getId(), Collections.emptyList())) {
+                if (!keptValueIds.contains(oldValue.getId())) {
+                    ddProductSkuSpecMapper.deletePhysicallyBySpecValueId(oldValue.getId());
+                    ddProductSpecValueMapper.deletePhysicallyById(oldValue.getId());
+                }
+            }
+        }
+
+        // 6. 写入规格与规格值
+        SpecWriteResult result = new SpecWriteResult();
         for (int i = 0; i < specItems.size(); i++) {
             ProductSaveCommand.SpecItem item = specItems.get(i);
             String specName = normalizeText(item.getSpecName());
             Long specId;
             if (item.getId() != null) {
                 DdProductSpec old = existingSpecMap.get(item.getId());
-                if (old == null) {
-                    throw new BusinessException("规格不存在或已删除：" + specName);
-                }
                 DdProductSpec update = new DdProductSpec();
                 update.setId(old.getId());
                 update.setSpecName(specName);
@@ -820,33 +957,20 @@ public class DdProductServiceImpl implements IDdProductService {
                 ddProductSpecService.save(spec);
                 specId = spec.getId();
             }
-            keptSpecIds.add(specId);
-
-            List<DdProductSpecValue> existingValues = ddProductSpecValueService.list(
-                    Wrappers.<DdProductSpecValue>lambdaQuery().eq(DdProductSpecValue::getSpecId, specId));
-            Map<Long, DdProductSpecValue> existingValueMap = new HashMap<>();
-            for (DdProductSpecValue value : existingValues) {
-                existingValueMap.put(value.getId(), value);
-            }
             List<ProductSaveCommand.ValueItem> valueItems = item.getValues();
-            Set<Long> keptSpecValueIds = new HashSet<>();
             for (int j = 0; j < valueItems.size(); j++) {
                 ProductSaveCommand.ValueItem valueItem = valueItems.get(j);
                 String valueName = normalizeText(valueItem.getValueName());
                 String clientKey = normalizeText(valueItem.getClientKey());
                 Long valueId;
                 if (valueItem.getId() != null) {
-                    DdProductSpecValue old = existingValueMap.get(valueItem.getId());
-                    if (old == null) {
-                        throw new BusinessException("规格值不存在或已删除：" + valueName);
-                    }
                     DdProductSpecValue update = new DdProductSpecValue();
-                    update.setId(old.getId());
+                    update.setId(valueItem.getId());
                     update.setValueName(valueName);
                     update.setSortOrder(j);
                     update.setUpdateBy(operatorId);
                     ddProductSpecValueService.updateById(update);
-                    valueId = old.getId();
+                    valueId = valueItem.getId();
                 } else {
                     DdProductSpecValue value = new DdProductSpecValue();
                     value.setSpecId(specId);
@@ -858,62 +982,64 @@ public class DdProductServiceImpl implements IDdProductService {
                     ddProductSpecValueService.save(value);
                     valueId = value.getId();
                 }
-                keptSpecValueIds.add(valueId);
                 result.clientKeyToValueId.put(clientKey, valueId);
                 result.valueIdToSpecId.put(valueId, specId);
-            }
-            // 删除该规格下未保留的规格值（规格值由聚合维护，物理删除以释放唯一约束）
-            for (DdProductSpecValue old : existingValues) {
-                if (!keptSpecValueIds.contains(old.getId())) {
-                    ddProductSkuSpecMapper.deletePhysicallyBySpecValueId(old.getId());
-                    ddProductSpecValueMapper.deletePhysicallyById(old.getId());
-                }
-            }
-        }
-        // 删除未保留的规格及其规格值、规格关联
-        for (DdProductSpec old : existingSpecs) {
-            if (!keptSpecIds.contains(old.getId())) {
-                ddProductSkuSpecMapper.deletePhysicallyBySpecId(old.getId());
-                ddProductSpecValueMapper.deletePhysicallyBySpecId(old.getId());
-                ddProductSpecMapper.deletePhysicallyById(old.getId());
             }
         }
         return result;
     }
 
+    private Set<Long> collectKeptValueIds(List<ProductSaveCommand.SpecItem> specItems, Long specId) {
+        Set<Long> keptValueIds = new HashSet<>();
+        for (ProductSaveCommand.SpecItem item : specItems) {
+            if (!Objects.equals(item.getId(), specId)) {
+                continue;
+            }
+            for (ProductSaveCommand.ValueItem value : item.getValues()) {
+                if (value.getId() != null) {
+                    keptValueIds.add(value.getId());
+                }
+            }
+        }
+        return keptValueIds;
+    }
+
     // ==================== SKU 写入 ====================
 
     /**
-     * 写入 SKU（保留原有有效SKU的ID）并重建 SKU 规格关联
+     * 写入 SKU 并维护 SKU 规格关联。
+     * <p>已有SKU：规格组合必须与数据库一致（禁止把旧ID复用到不同规格组合），仅更新普通字段；
+     * 未提交的已有SKU：被业务引用仅停用，未被引用才物理删除。</p>
      *
      * @return skuId -> SKU专属图片相对路径（无图片为空字符串）
      */
-    private Map<Long, String> saveSkus(Long spuId, List<ProductSaveCommand.SkuItem> skuItems,
+    private Map<Long, String> saveSkus(SaveContext ctx, Long spuId, List<ProductSaveCommand.SkuItem> skuItems,
                                        List<ProductSaveCommand.SpecItem> specItems,
                                        SpecWriteResult specResult, Long operatorId) {
         boolean noSpec = specItems.isEmpty();
-        List<DdProductSku> existingSkus = ddProductSkuService.list(
-                Wrappers.<DdProductSku>lambdaQuery().eq(DdProductSku::getSpuId, spuId));
         Map<Long, DdProductSku> existingMap = new HashMap<>();
-        for (DdProductSku sku : existingSkus) {
+        for (DdProductSku sku : ctx.existingSkus) {
             existingMap.put(sku.getId(), sku);
         }
-        Set<Long> keptSkuIds = new HashSet<>();
-        Map<Long, String> skuImageUrls = new HashMap<>();
 
-        for (int i = 0; i < skuItems.size(); i++) {
-            ProductSaveCommand.SkuItem item = skuItems.get(i);
+        // 1. 请求内SKU ID重复、归属校验，预计算规格组合键；已有SKU禁止改变规格组合
+        Set<Long> requestSkuIds = new HashSet<>();
+        List<List<Long>> resolvedValueIds = new ArrayList<>(skuItems.size());
+        List<String> resolvedSpecKeys = new ArrayList<>(skuItems.size());
+        for (ProductSaveCommand.SkuItem item : skuItems) {
             String skuCode = normalizeText(item.getSkuCode());
-            String skuName = normalizeText(item.getSkuName());
-            String barcode = normalizeText(item.getBarcode());
-            String unitName = normalizeText(item.getUnitName());
-            int status = item.getStatus() == null ? SKU_STATUS_ENABLED : item.getStatus();
-
+            if (item.getId() != null) {
+                if (!requestSkuIds.add(item.getId())) {
+                    throw new BusinessException("SKU ID重复：" + item.getId());
+                }
+                if (!existingMap.containsKey(item.getId())) {
+                    throw new BusinessException("SKU不存在或不属于当前商品：" + skuCode);
+                }
+            }
             List<Long> valueIds = new ArrayList<>();
             if (!noSpec) {
                 for (String raw : item.getSpecValueKeys()) {
-                    String key = normalizeText(raw);
-                    Long valueId = specResult.clientKeyToValueId.get(key);
+                    Long valueId = specResult.clientKeyToValueId.get(normalizeText(raw));
                     if (valueId == null) {
                         throw new BusinessException("SKU「" + skuCode + "」引用了不存在的规格值");
                     }
@@ -921,6 +1047,45 @@ public class DdProductServiceImpl implements IDdProductService {
                 }
             }
             String specKey = buildSpecKeyFromValueIds(valueIds, specResult.valueIdToSpecId);
+            if (item.getId() != null) {
+                String oldSpecKey = buildExistingSpecKey(ctx.relationsBySku.get(item.getId()));
+                if (!oldSpecKey.equals(specKey)) {
+                    throw new BusinessException("SKU「" + skuCode + "」的规格组合不可直接修改，请保留原SKU并新增规格组合");
+                }
+            }
+            resolvedValueIds.add(valueIds);
+            resolvedSpecKeys.add(specKey);
+        }
+
+        // 2. 先处理未提交的原有SKU：被业务引用仅停用（保留规格关联与业务数据），未被引用则物理删除以释放唯一约束
+        for (DdProductSku old : ctx.existingSkus) {
+            if (requestSkuIds.contains(old.getId())) {
+                continue;
+            }
+            if (ctx.referencedSkuIds.contains(old.getId())) {
+                DdProductSku disable = new DdProductSku();
+                disable.setId(old.getId());
+                disable.setStatus(SKU_STATUS_DISABLED);
+                disable.setUpdateBy(operatorId);
+                ddProductSkuService.updateById(disable);
+            } else {
+                ddProductSkuSpecMapper.deletePhysicallyBySkuId(old.getId());
+                ddProductImageMapper.deletePhysicallyBySkuId(old.getId());
+                ddProductSkuMapper.deletePhysicallyById(old.getId());
+            }
+        }
+
+        // 3. 写入请求中的SKU
+        Map<Long, String> skuImageUrls = new HashMap<>();
+        for (int i = 0; i < skuItems.size(); i++) {
+            ProductSaveCommand.SkuItem item = skuItems.get(i);
+            String skuCode = normalizeText(item.getSkuCode());
+            String skuName = normalizeText(item.getSkuName());
+            String barcode = normalizeText(item.getBarcode());
+            String unitName = normalizeText(item.getUnitName());
+            int status = item.getStatus() == null ? SKU_STATUS_ENABLED : item.getStatus();
+            List<Long> valueIds = resolvedValueIds.get(i);
+            String specKey = resolvedSpecKeys.get(i);
 
             checkSkuCodeUnique(skuCode, item.getId());
             checkBarcodeUnique(barcode, item.getId());
@@ -928,9 +1093,6 @@ public class DdProductServiceImpl implements IDdProductService {
             Long skuId;
             if (item.getId() != null) {
                 DdProductSku old = existingMap.get(item.getId());
-                if (old == null) {
-                    throw new BusinessException("SKU不存在或已删除：" + skuCode);
-                }
                 LambdaUpdateWrapper<DdProductSku> updateWrapper = Wrappers.<DdProductSku>lambdaUpdate()
                         .eq(DdProductSku::getId, old.getId())
                         .set(DdProductSku::getSkuCode, skuCode)
@@ -944,8 +1106,8 @@ public class DdProductServiceImpl implements IDdProductService {
                         .set(DdProductSku::getMarketPriceCent, item.getMarketPriceCent())
                         .set(DdProductSku::getStatus, status)
                         .set(DdProductSku::getSortOrder, i)
-                        .set(DdProductSku::getVersion, safeInt(old.getVersion(), 0) + 1)
-                        .set(DdProductSku::getUpdateBy, operatorId);
+                        .set(DdProductSku::getUpdateBy, operatorId)
+                        .setSql("version = version + 1");
                 try {
                     ddProductSkuService.update(updateWrapper);
                 } catch (DuplicateKeyException e) {
@@ -953,6 +1115,7 @@ public class DdProductServiceImpl implements IDdProductService {
                     throw new BusinessException("SKU编码、条码或规格组合已存在：" + skuCode);
                 }
                 skuId = old.getId();
+                // 规格组合未变化：保留原规格关联记录，不删除不重建
             } else {
                 DdProductSku sku = new DdProductSku();
                 sku.setSpuId(spuId);
@@ -978,12 +1141,7 @@ public class DdProductServiceImpl implements IDdProductService {
                     throw new BusinessException("SKU编码、条码或规格组合已存在：" + skuCode);
                 }
                 skuId = sku.getId();
-            }
-            keptSkuIds.add(skuId);
-
-            // 重建 SKU 规格关联（关联为聚合内数据，先物理清理再写入，避开逻辑删除与唯一索引冲突）
-            ddProductSkuSpecMapper.deletePhysicallyBySkuId(skuId);
-            if (!noSpec) {
+                // 新增SKU写入规格关联
                 for (Long valueId : valueIds) {
                     DdProductSkuSpec relation = new DdProductSkuSpec();
                     relation.setSpuId(spuId);
@@ -997,24 +1155,6 @@ public class DdProductServiceImpl implements IDdProductService {
                 }
             }
             skuImageUrls.put(skuId, normalizeText(item.getImageUrl()));
-        }
-
-        // 未提交的原有SKU：被业务引用则仅停用，未被引用则物理删除
-        for (DdProductSku old : existingSkus) {
-            if (keptSkuIds.contains(old.getId())) {
-                continue;
-            }
-            if (ddProductSkuMapper.countBusinessRefs(old.getId()) > 0) {
-                DdProductSku disable = new DdProductSku();
-                disable.setId(old.getId());
-                disable.setStatus(SKU_STATUS_DISABLED);
-                disable.setUpdateBy(operatorId);
-                ddProductSkuService.updateById(disable);
-            } else {
-                ddProductSkuSpecMapper.deletePhysicallyBySkuId(old.getId());
-                ddProductImageMapper.deletePhysicallyBySkuId(old.getId());
-                ddProductSkuMapper.deletePhysicallyById(old.getId());
-            }
         }
         return skuImageUrls;
     }
@@ -1184,6 +1324,41 @@ public class DdProductServiceImpl implements IDdProductService {
 
     // ==================== 工具方法 ====================
 
+    /**
+     * 构建编辑时的已有SKU及业务引用快照（被引用SKU依赖的规格/规格值集合用于删除与改名保护）
+     */
+    private SaveContext buildSaveContext(Long spuId) {
+        SaveContext ctx = new SaveContext();
+        if (spuId == null) {
+            return ctx;
+        }
+        ctx.existingSkus = ddProductSkuService.list(
+                Wrappers.<DdProductSku>lambdaQuery().eq(DdProductSku::getSpuId, spuId));
+        if (ctx.existingSkus.isEmpty()) {
+            return ctx;
+        }
+        List<Long> skuIds = new ArrayList<>();
+        for (DdProductSku sku : ctx.existingSkus) {
+            skuIds.add(sku.getId());
+        }
+        List<DdProductSkuSpec> relations = ddProductSkuSpecService.list(Wrappers.<DdProductSkuSpec>lambdaQuery()
+                .in(DdProductSkuSpec::getSkuId, skuIds));
+        for (DdProductSkuSpec relation : relations) {
+            ctx.relationsBySku.computeIfAbsent(relation.getSkuId(), key -> new ArrayList<>()).add(relation);
+        }
+        for (DdProductSku sku : ctx.existingSkus) {
+            if (ddProductSkuMapper.countBusinessRefs(sku.getId()) <= 0) {
+                continue;
+            }
+            ctx.referencedSkuIds.add(sku.getId());
+            for (DdProductSkuSpec relation : ctx.relationsBySku.getOrDefault(sku.getId(), Collections.emptyList())) {
+                ctx.protectedSpecIds.add(relation.getSpecId());
+                ctx.protectedValueIds.add(relation.getSpecValueId());
+            }
+        }
+        return ctx;
+    }
+
     private List<DdProductSpec> listSpecs(Long spuId) {
         return ddProductSpecService.list(Wrappers.<DdProductSpec>lambdaQuery()
                 .eq(DdProductSpec::getSpuId, spuId)
@@ -1219,6 +1394,28 @@ public class DdProductServiceImpl implements IDdProductService {
                 throw new BusinessException("规格值不存在或已删除");
             }
             pairs.add(new long[]{specId, valueId});
+        }
+        pairs.sort((a, b) -> Long.compare(a[0], b[0]));
+        StringBuilder key = new StringBuilder();
+        for (long[] pair : pairs) {
+            if (key.length() > 0) {
+                key.append('_');
+            }
+            key.append(pair[0]).append(':').append(pair[1]);
+        }
+        return key.toString();
+    }
+
+    /**
+     * 根据数据库中已有 SKU 的规格关联生成 spec_key（用于判断规格组合是否发生变化）
+     */
+    private String buildExistingSpecKey(List<DdProductSkuSpec> relations) {
+        if (relations == null || relations.isEmpty()) {
+            return DEFAULT_SPEC_KEY;
+        }
+        List<long[]> pairs = new ArrayList<>(relations.size());
+        for (DdProductSkuSpec relation : relations) {
+            pairs.add(new long[]{relation.getSpecId(), relation.getSpecValueId()});
         }
         pairs.sort((a, b) -> Long.compare(a[0], b[0]));
         StringBuilder key = new StringBuilder();
@@ -1277,5 +1474,16 @@ public class DdProductServiceImpl implements IDdProductService {
     private static class SpecWriteResult {
         private final Map<String, Long> clientKeyToValueId = new HashMap<>();
         private final Map<Long, Long> valueIdToSpecId = new HashMap<>();
+    }
+
+    /**
+     * 编辑保存上下文：已有SKU、规格关联及被业务引用SKU的保护集合
+     */
+    private static class SaveContext {
+        private List<DdProductSku> existingSkus = new ArrayList<>();
+        private final Map<Long, List<DdProductSkuSpec>> relationsBySku = new HashMap<>();
+        private final Set<Long> referencedSkuIds = new HashSet<>();
+        private final Set<Long> protectedSpecIds = new HashSet<>();
+        private final Set<Long> protectedValueIds = new HashSet<>();
     }
 }

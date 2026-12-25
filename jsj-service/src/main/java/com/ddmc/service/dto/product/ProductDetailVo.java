@@ -55,6 +55,9 @@ public class ProductDetailVo implements Serializable {
 
     private Integer isRecommend;
 
+    @ApiModelProperty(value = "乐观锁版本号，编辑保存时必须原样回传")
+    private Integer version;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     private Date createTime;
 
@@ -146,6 +149,7 @@ public class ProductDetailVo implements Serializable {
         private String specKey;
 
         @ApiModelProperty(value = "规格值ID列表（按规格顺序）")
+        @JsonSerialize(contentUsing = ToStringSerializer.class)
         private List<Long> specValueIds = new ArrayList<>();
 
         @ApiModelProperty(value = "规格组合文本，如 500g / 红色")
@@ -153,6 +157,9 @@ public class ProductDetailVo implements Serializable {
 
         @ApiModelProperty(value = "SKU专属图片相对路径")
         private String imageUrl;
+
+        @ApiModelProperty(value = "是否已被业务数据（订单/库存/购物车/评价）引用，已引用的SKU仅允许停用")
+        private Boolean referenced;
     }
 
     /**

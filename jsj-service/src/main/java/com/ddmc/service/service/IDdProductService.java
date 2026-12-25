@@ -13,7 +13,14 @@ import java.util.List;
 public interface IDdProductService {
 
     /**
-     * 查询商品列表（分页由调用方控制）
+     * 预处理商品列表查询条件：解析所选分类及其所有下级分类ID。
+     * <p>该方法内部会执行分类查询，必须在开启分页（PageHelper.startPage）之前调用，
+     * 否则分页会作用在分类查询上导致商品列表分页与总数错误。</p>
+     */
+    void prepareQuery(ProductListQuery query);
+
+    /**
+     * 查询商品列表（仅执行商品列表 SQL，分页由调用方在 prepareQuery 之后开启）
      */
     List<ProductListVo> selectProductList(ProductListQuery query);
 

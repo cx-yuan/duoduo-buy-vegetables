@@ -62,6 +62,8 @@ export interface ProductSkuVo {
   specValueIds?: string[]
   specText?: string
   imageUrl?: string
+  /** 是否已被订单/库存/购物车/评价等业务引用（已引用SKU仅允许停用） */
+  referenced?: boolean
 }
 
 /** 商品图片（详情） */
@@ -88,6 +90,8 @@ export interface ProductDetailVo {
   detailContent?: string
   publishStatus?: number
   isRecommend?: number
+  /** 乐观锁版本号，编辑保存时必须原样回传 */
+  version?: number
   createTime?: string
   updateTime?: string
   specs?: ProductSpecVo[]
@@ -147,6 +151,8 @@ export interface ProductSaveCommand {
   detailContent?: string
   publishStatus?: number
   isRecommend?: number
+  /** 乐观锁版本号：编辑保存时必传 */
+  version?: number
   specs?: ProductSpecSave[]
   skus?: ProductSkuSave[]
   displayImages?: string[]

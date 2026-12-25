@@ -62,14 +62,11 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="上下架状态" prop="publishStatus">
-              <el-radio-group v-model="form.publishStatus">
-                <el-radio
-                  v-for="dict in dd_product_publish_status"
-                  :key="dict.value"
-                  :value="Number(dict.value)"
-                >{{ dict.label }}</el-radio>
-              </el-radio-group>
+            <el-form-item label="上下架状态">
+              <dict-tag :options="dd_product_publish_status" :value="form.publishStatus" />
+              <span class="tip inline-tip">
+                {{ form.id ? '上下架状态请在商品列表通过上架/下架操作变更' : '新增商品保存后为草稿状态，可在商品列表上架' }}
+              </span>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -92,7 +89,7 @@
             :disabled="specs.length >= 5"
             @click="addSpec"
           >添加规格</el-button>
-          <span class="tip">不添加规格时商品为单规格，系统生成唯一默认SKU（spec_key = DEFAULT）</span>
+          <span class="tip">不添加规格时商品为单规格，系统生成唯一默认SKU（spec_key = DEFAULT）；规格组合上限 {{ MAX_COMBO_COUNT }} 个</span>
         </div>
         <div v-if="specs.length" class="spec-list">
           <div v-for="(spec, si) in specs" :key="spec.key" class="spec-item">
@@ -128,7 +125,18 @@
         </div>
 
         <el-table :data="skuRows" border size="small" class="sku-table">
-          <el-table-column prop="specText" label="规格组合" width="130" fixed="left" show-overflow-tooltip />
+          <el-table-column label="规格组合" width="170" fixed="left" show-overflow-tooltip>
+            <template #default="scope">
+              <span>{{ scope.row.specText }}</span>
+              <el-tooltip
+                v-if="scope.row.referenced"
+                content="已被订单/库存/购物车/评价引用，仅允许停用，不可删除或修改规格组合"
+                placement="top"
+              >
+                <el-tag size="small" type="warning" class="referenced-tag">已引用</el-tag>
+              </el-tooltip>
+            </template>
+          </el-table-column>
           <el-table-column label="SKU编码" width="150">
             <template #default="scope">
               <el-input v-model="scope.row.skuCode" size="small" maxlength="64" placeholder="必填，唯一" />
@@ -212,7 +220,39 @@
             </template>
           </el-table-column>
         </el-table>
-        <div class="tip">修改规格或规格值时，系统会按规格组合自动重建SKU行，并尽量保留已填写的SKU配置</div>
+        <div class="tip">
+          修改规格或规格值时会按规格组合重建SKU行：规格组合未变化的SKU保留原ID与配置，新增组合生成新SKU；
+          已被业务引用的SKU仅允许停用与修改普通信息，不能删除或变更规格组合
+        </div>
+
+        <!-- 历史SKU（规格组合已不在当前规格中，只读展示） -->
+        <div v-if="legacySkuRows.length" class="legacy-skus">
+          <div class="tip legacy-tip">
+            以下历史SKU的规格组合已不在当前规格中，仅展示不可编辑；保存后将停用（若已被业务引用）或删除（未被引用）。
+            如需继续销售，请保留对应规格值或新增规格组合。
+          </div>
+          <el-table :data="legacySkuRows" border size="small">
+            <el-table-column prop="specText" label="规格组合" width="150" show-overflow-tooltip />
+            <el-table-column prop="skuCode" label="SKU编码" width="150" show-overflow-tooltip />
+            <el-table-column prop="skuName" label="SKU名称" min-width="160" show-overflow-tooltip />
+            <el-table-column label="售价(元)" width="110" align="right">
+              <template #default="scope">
+                <span>{{ scope.row.salePrice !== undefined && scope.row.salePrice !== null ? Number(scope.row.salePrice).toFixed(2) : '—' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="90" align="center">
+              <template #default="scope">
+                <dict-tag :options="dd_common_status" :value="scope.row.status" />
+              </template>
+            </el-table-column>
+            <el-table-column label="业务引用" width="100" align="center">
+              <template #default="scope">
+                <el-tag v-if="scope.row.referenced" size="small" type="warning">已引用</el-tag>
+                <span v-else class="tip">未引用</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
       </div>
 
       <!-- 商品图片 -->
@@ -276,14 +316,19 @@ interface SkuRow {
   shelfLifeDays: number | undefined
   status: number
   imageUrl: string
+  referenced?: boolean
 }
+
+/** 前端规格组合数量上限（避免生成大量无效SKU） */
+const MAX_COMBO_COUNT = 100
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
 const router = useRouter()
-const { dd_product_publish_status, dd_storage_type } = proxy.useDict(
+const { dd_product_publish_status, dd_storage_type, dd_common_status } = proxy.useDict(
   'dd_product_publish_status',
-  'dd_storage_type'
+  'dd_storage_type',
+  'dd_common_status'
 )
 
 const formRef = ref()
@@ -292,6 +337,8 @@ const submitting = ref<boolean>(false)
 const categoryOptions = ref<any[]>([])
 const specs = ref<SpecRow[]>([])
 const skuRows = ref<SkuRow[]>([])
+/** 历史SKU：规格组合已不在当前规格中，仅展示不参与提交 */
+const legacySkuRows = ref<SkuRow[]>([])
 const addingSpecKey = ref<string | null>(null)
 const newValueName = ref<string>('')
 let keySeq = 0
@@ -315,7 +362,8 @@ const form = reactive({
   publishStatus: 0,
   isRecommend: 0,
   displayImages: '',
-  detailImages: ''
+  detailImages: '',
+  version: undefined as number | undefined
 })
 
 const rules = {
@@ -325,8 +373,7 @@ const rules = {
     { pattern: /^[A-Za-z0-9_-]+$/, message: '商品编码只能包含字母、数字、下划线和中划线', trigger: 'blur' }
   ],
   categoryId: [{ required: true, message: '商品分类不能为空', trigger: 'change' }],
-  storageType: [{ required: true, message: '储存类型不能为空', trigger: 'change' }],
-  publishStatus: [{ required: true, message: '上下架状态不能为空', trigger: 'change' }]
+  storageType: [{ required: true, message: '储存类型不能为空', trigger: 'change' }]
 }
 
 /** 图片相对路径 -> 逗号拼接字符串拆分 */
@@ -347,8 +394,8 @@ function buildDefaultSkuName(combo: ValueRow[]) {
   return ([base, suffix].filter(Boolean).join(' ') || '默认规格').slice(0, 128)
 }
 
-/** 按当前规格结构重建SKU行，尽量保留已填写的SKU配置与ID */
-function recomputeSkus() {
+/** 按当前规格结构计算组合（参与组合的规格：已有规格值） */
+function buildCombos(): ValueRow[][] {
   const activeSpecs = specs.value.filter(spec => spec.values.length > 0)
   let combos: ValueRow[][] = [[]]
   for (const spec of activeSpecs) {
@@ -360,25 +407,48 @@ function recomputeSkus() {
     }
     combos = next
   }
+  return combos
+}
+
+/** 计算当前规格组合数量（可传入即将新增规格值的规格key） */
+function calcComboCount(extraSpecKey?: string) {
+  let count = 1
+  for (const spec of specs.value) {
+    const n = spec.values.length + (extraSpecKey === spec.key ? 1 : 0)
+    if (n > 0) {
+      count *= n
+    }
+    if (count > MAX_COMBO_COUNT) {
+      return count
+    }
+  }
+  return count
+}
+
+/** 当前规格结构对应的组合键集合 */
+function calcComboKeys() {
+  return new Set(buildCombos().map(combo => combo.map(value => value.key).join('|')))
+}
+
+/**
+ * 按当前规格结构重建SKU行：
+ * - 规格组合完全一致的SKU保留原ID与配置；
+ * - 新组合生成新SKU（继承非唯一字段，但不继承ID/编码/条码，避免旧ID被复用到不同规格组合）。
+ */
+function recomputeSkus() {
+  const combos = buildCombos()
   const oldRows = skuRows.value
   const oldByKey = new Map<string, SkuRow>()
   oldRows.forEach(row => {
     if (!oldByKey.has(row.key)) oldByKey.set(row.key, row)
   })
-  const directReuse = oldRows.length === 1 && combos.length === 1 ? oldRows[0] : null
-  const usedOld = new Set<SkuRow>()
   const nextRows: SkuRow[] = combos.map(combo => {
     const keys = combo.map(value => value.key)
     const comboKey = keys.join('|')
     const text = combo.length ? combo.map(value => value.valueName || '未命名').join(' / ') : '默认'
     const exact = oldByKey.get(comboKey)
-    if (exact && !usedOld.has(exact)) {
-      usedOld.add(exact)
+    if (exact) {
       return { ...exact, key: comboKey, specValueKeys: keys, specText: text }
-    }
-    if (directReuse && !usedOld.has(directReuse)) {
-      usedOld.add(directReuse)
-      return { ...directReuse, key: comboKey, specValueKeys: keys, specText: text }
     }
     let base: SkuRow | undefined
     let bestScore = -1
@@ -407,10 +477,16 @@ function recomputeSkus() {
       netWeightG: base ? base.netWeightG : undefined,
       shelfLifeDays: base ? base.shelfLifeDays : undefined,
       status: base ? base.status : 1,
-      imageUrl: (base && base.imageUrl) || ''
+      imageUrl: (base && base.imageUrl) || '',
+      referenced: false
     }
   })
   skuRows.value = nextRows
+}
+
+/** 规格值是否被存在业务引用的SKU使用（被引用时禁止删除该规格值） */
+function isValueReferenced(valueKey: string) {
+  return skuRows.value.some(row => row.referenced && row.specValueKeys.includes(valueKey))
 }
 
 function addSpec() {
@@ -422,6 +498,12 @@ function addSpec() {
 }
 
 function removeSpec(index: number) {
+  const spec = specs.value[index]
+  if (!spec) return
+  if (spec.values.some(value => isValueReferenced(value.key))) {
+    proxy.$modal.msgWarning('规格「' + (spec.specName || '未命名') + '」已被存在业务引用的SKU使用，不能删除')
+    return
+  }
   specs.value.splice(index, 1)
   recomputeSkus()
 }
@@ -442,6 +524,10 @@ function confirmValue(index: number) {
     proxy.$modal.msgWarning('规格值已存在：' + name)
     return
   }
+  if (calcComboCount(spec.key) > MAX_COMBO_COUNT) {
+    proxy.$modal.msgWarning('规格组合数量不能超过' + MAX_COMBO_COUNT + '个，请减少规格或规格值')
+    return
+  }
   spec.values.push({ key: nextKey('val_'), valueName: name })
   recomputeSkus()
 }
@@ -449,6 +535,11 @@ function confirmValue(index: number) {
 function removeValue(specIndex: number, valueIndex: number) {
   const spec = specs.value[specIndex]
   if (!spec) return
+  const value = spec.values[valueIndex]
+  if (value && isValueReferenced(value.key)) {
+    proxy.$modal.msgWarning('规格值「' + (value.valueName || '未命名') + '」已被存在业务引用的SKU使用，不能删除')
+    return
+  }
   spec.values.splice(valueIndex, 1)
   recomputeSkus()
 }
@@ -481,6 +572,7 @@ function loadProduct() {
     form.detailContent = detail.detailContent || ''
     form.publishStatus = detail.publishStatus ?? 0
     form.isRecommend = detail.isRecommend ?? 0
+    form.version = detail.version
     form.displayImages = (detail.displayImages || []).map(item => item.imageUrl).filter(Boolean).join(',')
     form.detailImages = (detail.detailImages || []).map(item => item.imageUrl).filter(Boolean).join(',')
     specs.value = (detail.specs || []).map(spec => ({
@@ -493,7 +585,7 @@ function loadProduct() {
         valueName: value.valueName || ''
       }))
     }))
-    skuRows.value = (detail.skus || []).map(sku => ({
+    const loadedRows: SkuRow[] = (detail.skus || []).map(sku => ({
       key: (sku.specValueIds || []).map(String).join('|'),
       id: sku.id,
       specValueKeys: (sku.specValueIds || []).map(String),
@@ -507,9 +599,13 @@ function loadProduct() {
       netWeightG: sku.netWeightG,
       shelfLifeDays: sku.shelfLifeDays,
       status: sku.status ?? 1,
-      imageUrl: sku.imageUrl || ''
+      imageUrl: sku.imageUrl || '',
+      referenced: sku.referenced === true
     }))
-    // 按当前规格结构对齐SKU行（保留有效SKU的ID与配置）
+    // 区分当前规格组合内可编辑SKU与历史SKU（历史SKU只读展示，不参与提交）
+    const comboKeys = calcComboKeys()
+    skuRows.value = loadedRows.filter(row => comboKeys.has(row.key))
+    legacySkuRows.value = loadedRows.filter(row => !comboKeys.has(row.key))
     recomputeSkus()
     pageLoading.value = false
   }).catch(() => {
@@ -529,6 +625,10 @@ function buildPayload(): ProductSaveCommand | undefined {
       proxy.$modal.msgWarning('规格「' + spec.specName.trim() + '」至少需要一个规格值')
       return undefined
     }
+  }
+  if (calcComboCount() > MAX_COMBO_COUNT) {
+    proxy.$modal.msgWarning('规格组合数量不能超过' + MAX_COMBO_COUNT + '个，请减少规格或规格值')
+    return undefined
   }
   if (!skuRows.value.length) {
     proxy.$modal.msgWarning('至少需要维护一个SKU')
@@ -558,23 +658,25 @@ function buildPayload(): ProductSaveCommand | undefined {
     }
   }
   const displayImages = splitUrls(form.displayImages)
+  // 已上架商品编辑后仍需满足上架条件（与后端校验一致）
   if (form.publishStatus === 1) {
     if (!displayImages.length) {
-      proxy.$modal.msgWarning('上架商品至少需要一张商品展示图')
+      proxy.$modal.msgWarning('该商品已上架，至少需要保留一张商品展示图')
       return undefined
     }
     const enabledRows = skuRows.value.filter(row => row.status === 1)
     if (!enabledRows.length) {
-      proxy.$modal.msgWarning('上架商品至少需要一个启用中的SKU')
+      proxy.$modal.msgWarning('该商品已上架，至少需要保留一个启用中的SKU')
       return undefined
     }
     if (enabledRows.some(row => !row.salePrice || Number(row.salePrice) <= 0)) {
-      proxy.$modal.msgWarning('上架商品启用中的SKU售价必须大于0')
+      proxy.$modal.msgWarning('该商品已上架，启用中的SKU售价必须大于0')
       return undefined
     }
   }
   return {
     id: form.id,
+    version: form.version,
     categoryId: form.categoryId,
     spuCode: form.spuCode.trim(),
     spuName: form.spuName.trim(),
@@ -584,7 +686,6 @@ function buildPayload(): ProductSaveCommand | undefined {
     storageType: form.storageType,
     storageDesc: form.storageDesc.trim(),
     detailContent: form.detailContent,
-    publishStatus: form.publishStatus,
     isRecommend: form.isRecommend,
     specs: validSpecs.map((spec, specIndex) => ({
       id: spec.id,
@@ -685,6 +786,14 @@ loadProduct()
   line-height: 1.6;
 }
 
+.dd-product-edit-page .inline-tip {
+  margin-left: 12px;
+}
+
+.dd-product-edit-page .referenced-tag {
+  margin-left: 4px;
+}
+
 .dd-product-edit-page .spec-list {
   margin-bottom: 12px;
 }
@@ -728,6 +837,14 @@ loadProduct()
 
 .dd-product-edit-page .sku-image-cell :deep(.el-upload-list--picture-card .el-upload-list__item-actions) {
   font-size: 12px;
+}
+
+.dd-product-edit-page .legacy-skus {
+  margin-top: 12px;
+}
+
+.dd-product-edit-page .legacy-tip {
+  margin-bottom: 8px;
 }
 
 .dd-product-edit-page .edit-footer {

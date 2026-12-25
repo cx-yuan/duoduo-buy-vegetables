@@ -233,9 +233,16 @@
               <span v-else class="empty-text">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="80" align="center">
+          <el-table-column label="状态" width="120" align="center">
             <template #default="scope">
               <dict-tag :options="dd_common_status" :value="scope.row.status" />
+              <el-tooltip
+                v-if="scope.row.referenced"
+                content="已被订单/库存/购物车/评价引用，仅允许停用，不可删除或修改规格组合"
+                placement="top"
+              >
+                <el-tag size="small" type="warning" class="referenced-tag">已引用</el-tag>
+              </el-tooltip>
             </template>
           </el-table-column>
         </el-table>
@@ -273,7 +280,7 @@
         </div>
 
         <div class="detail-section-title">商品详情</div>
-        <div v-if="detail.detailContent" class="detail-content" v-html="detail.detailContent"></div>
+        <div v-if="sanitizedDetailContent" class="detail-content" v-html="sanitizedDetailContent"></div>
         <div v-else class="detail-empty">暂无商品详情</div>
       </div>
       <template #footer>
@@ -285,6 +292,7 @@
 
 <script setup lang="ts" name="DdProduct">
 import { useRouter } from 'vue-router'
+import DOMPurify from 'dompurify'
 import {
   listProduct,
   listProductCategoryOptions,
@@ -332,6 +340,15 @@ const displayPreviewList = computed(() =>
 const detailPreviewList = computed(() =>
   (detail.value.detailImages || []).map(item => resolveImageUrl(item.imageUrl))
 )
+/** 富文本详情展示前使用 DOMPurify 净化，防止存储型 XSS */
+const sanitizedDetailContent = computed(() => {
+  const raw = detail.value.detailContent || ''
+  if (!raw) return ''
+  return DOMPurify.sanitize(raw, {
+    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur']
+  })
+})
 
 /** 图片相对路径拼接接口前缀 */
 function resolveImageUrl(url?: string) {
@@ -533,6 +550,10 @@ getList()
   border: 1px solid var(--el-border-color-lighter);
   background-color: var(--el-fill-color-light);
   vertical-align: middle;
+}
+
+.dd-product-dialog .referenced-tag {
+  margin-left: 4px;
 }
 
 .dd-product-dialog .detail-content {
