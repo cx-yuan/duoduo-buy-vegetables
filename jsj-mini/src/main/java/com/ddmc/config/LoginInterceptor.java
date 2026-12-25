@@ -3,9 +3,7 @@ package com.ddmc.config;
 import com.ddmc.common.NoLoginRequest;
 import com.ddmc.common.TokenUtil;
 import com.ddmc.common.UserContext;
-import com.ddmc.common.cachekey.user.TokenCacheKey;
 import com.ddmc.service.auth.AuthService;
-import com.ddmc.util.MiniRedisUtil;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,16 +12,15 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * 登录拦截：Redis 优先，回退走 jsj-service AuthService 查会话表。
+ * 登录拦截：统一交由 AuthService.resolveActiveUserId 校验登录会话有效性与账号状态。
+ * <p>不再以 Redis 缓存命中作为放行依据：每次请求都会校验数据库登录会话有效、账号未删除且状态正常，
+ * 账号被禁用或会话失效后立即拒绝访问。</p>
  */
 @Component
 public class LoginInterceptor implements HandlerInterceptor {
 
     @Resource
     private AuthService authService;
-
-    @Resource
-    private MiniRedisUtil miniRedisUtil;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -43,16 +40,9 @@ public class LoginInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        TokenCacheKey cacheKey = new TokenCacheKey(token);
-        Object userIdObj = miniRedisUtil.get(cacheKey);
-        if (userIdObj != null) {
-            UserContext.setUserId(Long.valueOf(userIdObj.toString()));
-            return true;
-        }
-
-        Long userId = authService.findActiveUserIdByToken(token);
+        Long userId = authService.resolveActiveUserId(token);
         if (userId == null) {
-            sendUnauthorized(response, "登录已过期");
+            sendUnauthorized(response, "登录已失效或账号已被禁用，请重新登录");
             return false;
         }
 

@@ -154,7 +154,9 @@ public class DdStockServiceImpl implements IDdStockService {
         stock.setCreateBy(operatorId);
         stock.setUpdateBy(operatorId);
         try {
-            ddProductStockService.save(stock);
+            if (!ddProductStockService.save(stock)) {
+                throw new BusinessException("库存初始化失败，请重试");
+            }
         } catch (DuplicateKeyException e) {
             // 并发重复初始化由唯一索引 uk_stock_sku 兜底
             log.warn("库存初始化触发唯一约束冲突, skuId={}", skuId, e);
@@ -347,10 +349,14 @@ public class DdStockServiceImpl implements IDdStockService {
     }
 
     private void updateStockQuantity(Long stockId, int quantity, Long operatorId) {
-        ddProductStockService.update(Wrappers.<DdProductStock>lambdaUpdate()
+        boolean updated = ddProductStockService.update(Wrappers.<DdProductStock>lambdaUpdate()
                 .eq(DdProductStock::getId, stockId)
                 .set(DdProductStock::getStockQuantity, quantity)
                 .set(DdProductStock::getUpdateBy, operatorId));
+        if (!updated) {
+            // 写库存失败必须抛出异常，保证库存流水与库存变动同事务整体回滚
+            throw new BusinessException("库存更新失败，请重试");
+        }
     }
 
     private void writeLog(Long skuId, Long orderId, int changeType, int changeQuantity,
@@ -366,7 +372,10 @@ public class DdStockServiceImpl implements IDdStockService {
         stockLog.setIsDelete(0);
         stockLog.setCreateBy(operatorId);
         stockLog.setUpdateBy(operatorId);
-        ddProductStockLogService.save(stockLog);
+        if (!ddProductStockLogService.save(stockLog)) {
+            // 写流水失败必须抛出异常，保证库存变动整体回滚
+            throw new BusinessException("库存流水记录失败，请重试");
+        }
     }
 
     private StockChangeResultVo buildResult(Long skuId, int before, int change, int after,

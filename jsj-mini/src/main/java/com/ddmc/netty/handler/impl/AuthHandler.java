@@ -1,14 +1,13 @@
 package com.ddmc.netty.handler.impl;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.ddmc.common.cachekey.user.TokenCacheKey;
 import com.ddmc.netty.handler.IImHandler;
 import com.ddmc.netty.handler.WebSocketFrameHandler;
 import com.ddmc.netty.protocol.ImPacket;
 import com.ddmc.netty.protocol.MsgType;
 import com.ddmc.netty.session.ImChannelAttrKeys;
 import com.ddmc.netty.session.ImSessionManager;
-import com.ddmc.util.MiniRedisUtil;
+import com.ddmc.service.auth.AuthService;
 import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +16,7 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 
 /**
- * 鉴权 Handler — 客户端发送 token，服务端校验后建立会话
+ * 鉴权 Handler — 客户端发送 token，服务端校验登录会话与账号状态后建立会话
  */
 @Slf4j
 @Component
@@ -27,7 +26,7 @@ public class AuthHandler implements IImHandler {
     private ImSessionManager sessionManager;
 
     @Autowired
-    private MiniRedisUtil miniRedisUtil;
+    private AuthService authService;
 
     @Override
     public MsgType supportType() {
@@ -45,21 +44,18 @@ public class AuthHandler implements IImHandler {
             return;
         }
 
-        // 复用现有 token 校验：从 Redis 取 userId
-        TokenCacheKey cacheKey = new TokenCacheKey(token);
-        Object userIdObj = miniRedisUtil.get(cacheKey);
-
-        if (userIdObj == null) {
-            sendAuthResp(ctx, packet, false, "token无效或已过期");
+        // 统一校验：数据库登录会话有效 + 账号未删除且状态正常（不直接信任 Redis 缓存）
+        Long userId = authService.resolveActiveUserId(token);
+        if (userId == null) {
+            sendAuthResp(ctx, packet, false, "token无效或账号已被禁用");
             ctx.close();
             return;
         }
 
-        Long userId = Long.valueOf(userIdObj.toString());
-
-        // 设置 Channel 属性
+        // 设置 Channel 属性（保存 Token，供后续消息校验账号/会话有效性）
         ImChannelAttrKeys.setUserId(ctx.channel(), userId);
         ImChannelAttrKeys.setAuthenticated(ctx.channel(), true);
+        ImChannelAttrKeys.setToken(ctx.channel(), token);
         ImChannelAttrKeys.setLastHeartbeat(ctx.channel(), System.currentTimeMillis());
 
         // 注册到会话管理器

@@ -1,4 +1,5 @@
 import { getToken, clearAuth } from './auth'
+import { disconnect as disconnectIm } from './websocket'
 import { getClientType } from './platform'
 import config from '@/config'
 
@@ -58,7 +59,10 @@ const request = (options) => {
 function handleUnauthorized() {
   if (isRelogin) return
   isRelogin = true
+  // 清理本地登录状态，断开 IM 连接并给出明确提示后进入登录页
+  try { disconnectIm() } catch (e) { /* ignore */ }
   clearAuth()
+  uni.showToast({ title: '登录已失效，请重新登录', icon: 'none', duration: 2000 })
   uni.reLaunch({
     url: '/pages/login/index',
     complete: () => {

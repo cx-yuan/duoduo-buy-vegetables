@@ -64,6 +64,10 @@ logs/
 log/
 **/log/
 
+# 库存流水页面源码目录（目录名为 log，需要从 log/ 规则中排除，确保纳入版本控制）
+!jsj-admin-ui/src/views/dd/stock/log/
+!jsj-admin-ui/src/views/dd/stock/log/**
+
 *.log
 *.log.*
 

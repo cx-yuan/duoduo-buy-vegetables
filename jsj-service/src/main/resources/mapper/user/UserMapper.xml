@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.UserMapper">
+
+    <!-- 加行锁读取移动端用户（登录签发Token / 账号启停统一先锁用户行） -->
+    <select id="lockById" resultType="com.ddmc.service.model.User">
+        SELECT *
+        FROM `user`
+        WHERE id = #{userId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 消费者列表：左关联 user_sensitive_info 取手机号（手机号由服务层脱敏后再返回） -->
+    <select id="selectConsumerList" resultType="com.ddmc.service.dto.consumer.ConsumerListVo">
+        SELECT u.id,
+               u.avatar,
+               u.nickname,
+               s.phone,
+               u.source_type,
+               u.register_time,
+               u.last_active_time,
+               u.status
+        FROM `user` u
+        LEFT JOIN user_sensitive_info s ON s.user_id = u.id AND s.is_delete = 0
+        <where>
+            u.is_delete = 0
+            <if test="query.userId != null">
+                AND u.id = #{query.userId}
+            </if>
+            <if test="query.nickname != null and query.nickname != ''">
+                AND u.nickname LIKE CONCAT('%', #{query.nickname}, '%')
+            </if>
+            <if test="query.phone != null and query.phone != ''">
+                AND s.phone LIKE CONCAT('%', #{query.phone}, '%')
+            </if>
+            <if test="query.sourceType != null">
+                AND u.source_type = #{query.sourceType}
+            </if>
+            <if test="query.status != null">
+                AND u.status = #{query.status}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND u.register_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND u.register_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY u.register_time DESC, u.id DESC
+    </select>
+
+</mapper>

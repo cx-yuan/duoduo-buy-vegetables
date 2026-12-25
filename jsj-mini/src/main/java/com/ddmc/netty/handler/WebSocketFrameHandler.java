@@ -5,22 +5,25 @@ import com.ddmc.netty.protocol.ImPacket;
 import com.ddmc.netty.protocol.MsgType;
 import com.ddmc.netty.session.ImChannelAttrKeys;
 import com.ddmc.netty.session.ImSessionManager;
+import com.ddmc.service.auth.AuthService;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.handler.timeout.IdleStateEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /**
  * WebSocket 帧处理器 — 接收 TextWebSocketFrame，解析为 ImPacket 并分发
+ *
+ * <p>已鉴权连接在每条消息处理前都会校验登录会话与账号状态，
+ * 防止账号被禁用或会话失效后仍通过已有连接绕过访问控制。</p>
  */
 @Slf4j
 @Component
@@ -32,6 +35,9 @@ public class WebSocketFrameHandler extends SimpleChannelInboundHandler<TextWebSo
 
     @Autowired
     private ImSessionManager sessionManager;
+
+    @Autowired
+    private AuthService authService;
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, TextWebSocketFrame frame) {
@@ -61,6 +67,17 @@ public class WebSocketFrameHandler extends SimpleChannelInboundHandler<TextWebSo
             sendError(ctx, "请先完成鉴权");
             ctx.close();
             return;
+        }
+
+        // 已鉴权连接：每条消息校验登录会话与账号状态（禁用账号/失效会话立即断开，防止复用已有连接绕过）
+        if (msgType != MsgType.AUTH) {
+            String token = ImChannelAttrKeys.getToken(ctx.channel());
+            if (token == null || token.isBlank() || authService.resolveActiveUserId(token) == null) {
+                log.info("连接登录态已失效，关闭连接: userId={}", ImChannelAttrKeys.getUserId(ctx.channel()));
+                sendError(ctx, "账号已失效或已被禁用，请重新登录");
+                ctx.close();
+                return;
+            }
         }
 
         IImHandler handler = handlerFactory.getHandler(msgType);

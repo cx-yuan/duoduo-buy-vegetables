@@ -1,6 +1,7 @@
 package com.ddmc.service.auth.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ddmc.common.exception.BusinessException;
 import com.ddmc.service.auth.AuthService;
 import com.ddmc.service.dto.auth.LoginResult;
@@ -13,8 +14,10 @@ import com.ddmc.service.mapper.UserSensitiveInfoMapper;
 import com.ddmc.service.model.User;
 import com.ddmc.service.model.UserLoginSession;
 import com.ddmc.service.model.UserSensitiveInfo;
+import com.ddmc.service.redis.RedisCache;
 import com.ddmc.service.support.AuthTokenSupport;
 import com.ddmc.service.support.ImSessionSupport;
+import com.ddmc.service.support.UserTokenCacheKeys;
 import com.ddmc.service.support.WeChatLoginSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -28,10 +31,27 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+/**
+ * 认证业务实现
+ *
+ * <p>会话与账号状态约定：</p>
+ * <ul>
+ *     <li>登录签发 Token 时同步写入 user_login_session（有效期与 Redis Token 一致，默认 30 天）</li>
+ *     <li>Token 校验以数据库会话为权威依据，并校验账号未删除且状态正常，不因 Redis 缓存命中而跳过</li>
+ *     <li>账号被禁用时：会话置为失效 + 清理 Redis Token，禁用后旧 Token 不会因重新启用而恢复有效</li>
+ * </ul>
+ */
 @Slf4j
 @Service
 @ConditionalOnBean({AuthTokenSupport.class, WeChatLoginSupport.class, ImSessionSupport.class})
 public class AuthServiceImpl implements AuthService {
+
+    /** Token / 登录会话有效期（天），需与 jsj-mini TokenCacheKey 的过期时间保持一致 */
+    private static final long TOKEN_EXPIRE_DAYS = 30;
+    /** 账号状态：正常 */
+    private static final int USER_STATUS_NORMAL = 1;
+    /** 会话状态：有效 */
+    private static final int SESSION_STATUS_ACTIVE = 1;
 
     @Resource
     private UserMapper userMapper;
@@ -51,6 +71,9 @@ public class AuthServiceImpl implements AuthService {
     @Resource
     private ImSessionSupport imSessionSupport;
 
+    @Resource
+    private RedisCache redisCache;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public LoginResult wxLogin(WxLoginCommand command) {
@@ -60,7 +83,7 @@ public class AuthServiceImpl implements AuthService {
         log.info("[wx-login] code2Session 完成 openId={} unionId.present={}", openId, unionId != null);
 
         User user = findOrCreateByOpenId(openId, unionId, command.getNickname(), command.getAvatar());
-        String token = issueToken(user.getId());
+        String token = issueToken(user.getId(), command.getDeviceType(), command.getClientIp());
         log.info("[wx-login] 登录成功 userId={}", user.getId());
         return toLoginResult(token, user);
     }
@@ -92,7 +115,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         User user = findOrCreateByPhone(phone);
-        String token = issueToken(user.getId());
+        String token = issueToken(user.getId(), command.getDeviceType(), command.getClientIp());
         log.info("[phone-login] 登录成功 userId={}", user.getId());
         return toLoginResult(token, user);
     }
@@ -100,8 +123,11 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public UserProfileDto getCurrentUser(Long userId) {
         User user = userMapper.selectById(userId);
-        if (user == null || user.getIsDelete() == 1) {
+        if (user == null || Integer.valueOf(1).equals(user.getIsDelete())) {
             throw new BusinessException("用户不存在");
+        }
+        if (!Integer.valueOf(USER_STATUS_NORMAL).equals(user.getStatus())) {
+            throw new BusinessException("账号已被禁用，请联系客服");
         }
         UserProfileDto dto = new UserProfileDto();
         dto.setUserId(user.getId());
@@ -111,11 +137,22 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void logout(String token) {
         if (!StringUtils.hasText(token)) {
             return;
         }
-        Long userId = authTokenSupport.removeTokenAndGetUserId(token);
+        UserLoginSession session = findActiveSession(token);
+        Long userId = null;
+        if (session != null) {
+            userId = session.getUserId();
+            invalidateSession(session);
+        }
+        // 清理 Redis Token 缓存（兼容历史上仅存在于 Redis 的旧 Token）
+        Object redisUserId = authTokenSupport.removeTokenAndGetUserId(token);
+        if (userId == null && redisUserId != null) {
+            userId = Long.valueOf(redisUserId.toString());
+        }
         if (userId != null) {
             imSessionSupport.disconnectUser(userId);
             log.info("[logout] 主动断开 userId={} 的 WebSocket 连接", userId);
@@ -125,20 +162,57 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public Long findActiveUserIdByToken(String token) {
+        return resolveActiveUserId(token);
+    }
+
+    @Override
+    public Long resolveActiveUserId(String token) {
         if (!StringUtils.hasText(token)) {
             return null;
         }
-        UserLoginSession session = loginSessionMapper.selectOne(
-                new LambdaQueryWrapper<UserLoginSession>()
-                        .eq(UserLoginSession::getToken, token)
-                        .eq(UserLoginSession::getStatus, 1)
-                        .eq(UserLoginSession::getIsDelete, 0)
-                        .last("limit 1"));
+        // 以数据库会话为权威依据（不因 Redis 命中而跳过状态校验）
+        UserLoginSession session = findActiveSession(token);
         if (session == null || session.getExpireTime() == null
-                || session.getExpireTime().isBefore(LocalDateTime.now())) {
+                || !session.getExpireTime().isAfter(LocalDateTime.now())) {
+            // 会话不存在/已失效/已过期：清理残留的 Redis Token（含仅存在于 Redis 的历史旧 Token，要求重新登录）
+            evictRedisToken(token);
+            return null;
+        }
+        User user = userMapper.selectById(session.getUserId());
+        if (user == null || Integer.valueOf(1).equals(user.getIsDelete())
+                || !Integer.valueOf(USER_STATUS_NORMAL).equals(user.getStatus())) {
+            // 账号已删除或被禁用：立即失效会话并清理 Token 缓存
+            invalidateSession(session);
+            evictRedisToken(token);
             return null;
         }
         return session.getUserId();
+    }
+
+    private UserLoginSession findActiveSession(String token) {
+        return loginSessionMapper.selectOne(
+                new LambdaQueryWrapper<UserLoginSession>()
+                        .eq(UserLoginSession::getToken, token)
+                        .eq(UserLoginSession::getStatus, SESSION_STATUS_ACTIVE)
+                        .eq(UserLoginSession::getIsDelete, 0)
+                        .last("limit 1"));
+    }
+
+    private void invalidateSession(UserLoginSession session) {
+        loginSessionMapper.update(null, Wrappers.<UserLoginSession>lambdaUpdate()
+                .eq(UserLoginSession::getId, session.getId())
+                .eq(UserLoginSession::getStatus, SESSION_STATUS_ACTIVE)
+                .set(UserLoginSession::getStatus, 0)
+                .set(UserLoginSession::getUpdateTime, LocalDateTime.now()));
+    }
+
+    private void evictRedisToken(String token) {
+        try {
+            redisCache.deleteObject(UserTokenCacheKeys.tokenKey(token));
+        } catch (Exception e) {
+            // Token 清理为尽力而为，授权判定已基于数据库会话与账号状态完成
+            log.warn("[token-evict] 清理 Redis Token 缓存失败: {}", e.getMessage());
+        }
     }
 
     private User findOrCreateByOpenId(String openId, String unionId, String nickname, String avatar) {
@@ -248,10 +322,16 @@ public class AuthServiceImpl implements AuthService {
         return user;
     }
 
+    /**
+     * 校验用户存在、未删除且账号状态正常（已禁用用户不得登录）
+     */
     private User loadActiveUser(Long userId) {
         User user = userMapper.selectById(userId);
-        if (user == null || user.getIsDelete() == 1) {
+        if (user == null || Integer.valueOf(1).equals(user.getIsDelete())) {
             throw new BusinessException("账号异常，请联系客服");
+        }
+        if (!Integer.valueOf(USER_STATUS_NORMAL).equals(user.getStatus())) {
+            throw new BusinessException("账号已被禁用，请联系客服");
         }
         return user;
     }
@@ -260,7 +340,7 @@ public class AuthServiceImpl implements AuthService {
         User user = new User();
         user.setNickname(nickname);
         user.setAvatar(avatar);
-        user.setStatus(1);
+        user.setStatus(USER_STATUS_NORMAL);
         user.setSourceType(sourceType);
         user.setRegisterTime(LocalDateTime.now());
         user.setLastActiveTime(LocalDateTime.now());
@@ -269,8 +349,35 @@ public class AuthServiceImpl implements AuthService {
         return user;
     }
 
-    private String issueToken(Long userId) {
+    /**
+     * 签发 Token：先锁定用户行并校验账号状态（与账号停用操作串行，避免停用过程中再次签发有效 Token），
+     * 同步写入 user_login_session（有效期与 Redis Token 一致）。
+     */
+    private String issueToken(Long userId, String deviceType, String clientIp) {
+        User locked = userMapper.lockById(userId);
+        if (locked == null || Integer.valueOf(1).equals(locked.getIsDelete())) {
+            throw new BusinessException("账号异常，请联系客服");
+        }
+        if (!Integer.valueOf(USER_STATUS_NORMAL).equals(locked.getStatus())) {
+            throw new BusinessException("账号已被禁用，请联系客服");
+        }
+
         String token = UUID.randomUUID().toString().replace("-", "");
+        LocalDateTime now = LocalDateTime.now();
+        UserLoginSession session = new UserLoginSession();
+        session.setUserId(userId);
+        session.setToken(token);
+        session.setLoginTime(now);
+        session.setExpireTime(now.plusDays(TOKEN_EXPIRE_DAYS));
+        session.setDeviceType(truncate(StringUtils.hasText(deviceType) ? deviceType.trim() : "mini", 32));
+        if (StringUtils.hasText(clientIp)) {
+            session.setClientIp(truncate(clientIp.trim(), 64));
+        }
+        session.setStatus(SESSION_STATUS_ACTIVE);
+        session.setIsDelete(0);
+        loginSessionMapper.insert(session);
+
+        // Redis Token 与数据库会话使用相同有效期（TokenCacheKey 默认 30 天）
         authTokenSupport.storeToken(token, userId);
         return token;
     }
@@ -293,5 +400,12 @@ public class AuthServiceImpl implements AuthService {
 
     private String randomSuffix() {
         return Integer.toHexString(ThreadLocalRandom.current().nextInt(0x10000));
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 }
