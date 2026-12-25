@@ -15,7 +15,7 @@ public final class JsjCommonConstants {
 	}
 
 	/** jsj-service 业务根包 */
-	public static final String SERVICE_ROOT = "com.zhs.service";
+	public static final String SERVICE_ROOT = "com.ddmc.service";
 
 	public static final String PKG_ENTITY = SERVICE_ROOT + ".model";
 	public static final String PKG_MAPPER = SERVICE_ROOT + ".mapper";
@@ -24,9 +24,9 @@ public final class JsjCommonConstants {
 	public static final String PKG_DTO = SERVICE_ROOT + ".dto";
 
 	/** jsj-mini API 层默认包 */
-	public static final String PKG_MINI_CONTROLLER = "com.zhs.controller";
-	public static final String PKG_MINI_REQUEST = "com.zhs.request";
-	public static final String PKG_MINI_RESPONSE = "com.zhs.response";
+	public static final String PKG_MINI_CONTROLLER = "com.ddmc.controller";
+	public static final String PKG_MINI_REQUEST = "com.ddmc.request";
+	public static final String PKG_MINI_RESPONSE = "com.ddmc.response";
 
 	/** 相对路径：从 generator 模块运行时指向 jsj-service Java 源码根 */
 	public static final String REL_SERVICE_JAVA = "../jsj-service/src/main/java";

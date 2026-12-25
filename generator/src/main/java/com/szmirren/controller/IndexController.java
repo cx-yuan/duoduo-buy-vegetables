@@ -94,8 +94,8 @@ public class IndexController extends BaseController {
 	/** 单元测试默认占位符 */
 	private String unitTestPlace;
 
-	private static final String DEF_REQUEST_PACKAGE = "com.zhs.request";
-	private static final String DEF_RESPONSE_PACKAGE = "com.zhs.response";
+	private static final String DEF_REQUEST_PACKAGE = "com.ddmc.request";
+	private static final String DEF_RESPONSE_PACKAGE = "com.ddmc.response";
 	private static final String DEF_ADD_REQ_CLASS = "Add{c}Req";
 	private static final String DEF_UPDATE_REQ_CLASS = "Update{c}Req";
 	private static final String DEF_QUERY_REQ_CLASS = "Query{c}Req";
@@ -1149,10 +1149,10 @@ public class IndexController extends BaseController {
 		ConverterUtil.routerConfigToContent(router, routerContent, className);
 		content.setController(routerContent);
 		// swagger 属性
-		SwaggerContent swaggerContent = new SwaggerContent("com.zhs.common","Swagger","${server.port}");
+		SwaggerContent swaggerContent = new SwaggerContent("com.ddmc.common","Swagger","${server.port}");
 		content.setSwagger(swaggerContent);
 		//设置meta时间属性
-		MetaContent metaContent = new MetaContent("com.zhs.handler","ZhsMetaObjectHandler");
+		MetaContent metaContent = new MetaContent("com.ddmc.handler","DdmcMetaObjectHandler");
 		content.setHandler(metaContent);
 		// 自定义包类属性
 		CustomConfig customConfig = history.getCustomConfig();
@@ -1247,11 +1247,11 @@ public class IndexController extends BaseController {
 	}
 
 	/**
-	 * 生成 {@code com.zhs.util.R}：与 Controller、ServiceImpl 模板 import 一致；已存在则不覆盖（override=false）。
+	 * 生成 {@code com.ddmc.util.R}：与 Controller、ServiceImpl 模板 import 一致；已存在则不覆盖（override=false）。
 	 */
 	private void ensureUtilResponseR(GeneratorContent content, String projectPath, String codeFormat) {
 		try {
-			CreateFileUtil.createFile(content, Constant.TEMPLATE_NAME_R, projectPath, "com.zhs.util", "R" + Constant.JAVA_SUFFIX, codeFormat, false);
+			CreateFileUtil.createFile(content, Constant.TEMPLATE_NAME_R, projectPath, "com.ddmc.util", "R" + Constant.JAVA_SUFFIX, codeFormat, false);
 			LOG.debug("执行生成或跳过 R 统一响应类-->完成");
 		} catch (Exception e) {
 			LOG.error("执行生成 R-->失败:", e);
@@ -1405,7 +1405,7 @@ public class IndexController extends BaseController {
 				if (templateName.equals(Constant.TEMPLATE_NAME_SWAGGER)) {
 					templateName = Constant.TEMPLATE_NAME_SWAGGER;
 				}
-				CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.zhs.common", "Swagger" + Constant.JAVA_SUFFIX, codeFormat,
+				CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.ddmc.common", "Swagger" + Constant.JAVA_SUFFIX, codeFormat,
 						swaggerConfig.isOverrideFile());
 			}
 			LOG.debug("执行将" + tableName + "生成Swagger-->成功!");
@@ -1419,7 +1419,7 @@ public class IndexController extends BaseController {
 				if (templateName.equals(Constant.TEMPLATE_NAME_SWAGGER)) {
 					templateName = Constant.TEMPLATE_NAME_SWAGGER;
 				}
-				CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.zhs.handler", "ZhsMetaObjectHandler" + Constant.JAVA_SUFFIX, codeFormat,
+				CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.ddmc.handler", "DdmcMetaObjectHandler" + Constant.JAVA_SUFFIX, codeFormat,
 						metaConfig.isOverrideFile());
 			}
 			LOG.debug("执行将" + tableName + "生成MetaHandler-->成功!");
@@ -1585,7 +1585,7 @@ public class IndexController extends BaseController {
                             if (templateName.equals(Constant.TEMPLATE_NAME_SWAGGER)) {
                                 templateName = Constant.TEMPLATE_NAME_SWAGGER;
                             }
-                            CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.zhs.common", "Swagger" + Constant.JAVA_SUFFIX, codeFormat,
+                            CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.ddmc.common", "Swagger" + Constant.JAVA_SUFFIX, codeFormat,
 									swaggerConfig.isOverrideFile());
                         }
                         LOG.debug("执行生成swagger-->成功!");
@@ -1604,7 +1604,7 @@ public class IndexController extends BaseController {
 							if (templateName.equals(Constant.TEMPLATE_NAME_SWAGGER)) {
 								templateName = Constant.TEMPLATE_NAME_SWAGGER;
 							}
-							CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.zhs.handler", "ZhsMetaObjectHandler" + Constant.JAVA_SUFFIX, codeFormat,
+							CreateFileUtil.createFile(content, templateName, apiProjectPath, "com.ddmc.handler", "DdmcMetaObjectHandler" + Constant.JAVA_SUFFIX, codeFormat,
 									metaConfig.isOverrideFile());
 						}
 						LOG.debug("执行生成swagger-->成功!");

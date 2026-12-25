@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.zhs</groupId>
+    <groupId>com.ddmc</groupId>
     <artifactId>jsj-mini</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
@@ -38,14 +38,14 @@
     <dependencies>
         <!-- JSJ 公共基础能力 -->
         <dependency>
-            <groupId>com.zhs</groupId>
+            <groupId>com.ddmc</groupId>
             <artifactId>jsj-common</artifactId>
             <version>${jsj-common.version}</version>
         </dependency>
 
         <!-- JSJ 统一数据访问与核心业务 Service -->
         <dependency>
-            <groupId>com.zhs</groupId>
+            <groupId>com.ddmc</groupId>
             <artifactId>jsj-service</artifactId>
             <version>${jsj-common.version}</version>
         </dependency>

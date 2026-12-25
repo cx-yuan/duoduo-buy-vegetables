@@ -140,16 +140,16 @@ generator/
 
 | 模板 | 输出 |
 |------|------|
-| `zhsController.ftl` | REST Controller |
-| `zhsService.ftl` / `zhsServiceImpl.ftl` | Service 接口与实现 |
-| `zhsDao.ftl` | DAO 层 |
-| `zhsEntity.ftl` / `zhsDto.ftl` | 实体与 DTO |
-| `zhsAddReq.ftl` / `zhsUpdateReq.ftl` / `zhsQueryReq.ftl` | 请求对象 |
-| `zhsResp.ftl` / `zhsDetailResp.ftl` | 响应对象 |
+| `ddmcController.ftl` | REST Controller |
+| `ddmcService.ftl` / `ddmcServiceImpl.ftl` | Service 接口与实现 |
+| `ddmcDao.ftl` | DAO 层 |
+| `ddmcEntity.ftl` / `ddmcDto.ftl` | 实体与 DTO |
+| `ddmcAddReq.ftl` / `ddmcUpdateReq.ftl` / `ddmcQueryReq.ftl` | 请求对象 |
+| `ddmcResp.ftl` / `ddmcDetailResp.ftl` | 响应对象 |
 | `MySQLMapper.ftl` / `OracleMapper.ftl` / `PostgreSQLMapper.ftl` / `SqlServerMapper.ftl` | 各数据库 Mapper |
-| `zhsMongoController.ftl` / `zhsMongoServiceImpl.ftl` / `zhsMongoDto.ftl` / `zhsMongoConfig.ftl` | MongoDB 系列 |
+| `ddmcMongoController.ftl` / `ddmcMongoServiceImpl.ftl` / `ddmcMongoDto.ftl` / `ddmcMongoConfig.ftl` | MongoDB 系列 |
 | `UnitTest.ftl` | 单元测试模板 |
-| `zhsSwagger.ftl` / `zhsR.ftl` / `zhsMeta.ftl` | Swagger 注解、统一返回、元数据 |
+| `ddmcSwagger.ftl` / `ddmcR.ftl` / `ddmcMeta.ftl` | Swagger 注解、统一返回、元数据 |
 
 #### 支持的数据库
 
@@ -159,13 +159,13 @@ MySQL、PostgreSQL、SQL Server、Oracle、MongoDB
 
 ### 5.2 jsj-admin — 后台管理后端
 
-**入口：** `jsj-admin/src/main/java/com/zhs/JsjAdminApplication.java`  
+**入口：** `jsj-admin/src/main/java/com/ddmc/JsjAdminApplication.java`  
 **启动：** `cd jsj-admin && mvn spring-boot:run`  
 **Swagger：** `http://localhost:8080/swagger-ui.html`
 
 基于 **RuoYi-Vue 3.9.2** 升级到 Spring Boot 3 的后台管理后端。
 
-#### 包结构（`com.zhs.*`）
+#### 包结构（`com.ddmc.*`）
 
 | 包 | 职责 |
 |----|------|
@@ -268,10 +268,10 @@ MySQL、PostgreSQL、SQL Server、Oracle、MongoDB
 
 ### 5.4 jsj-mini — 小程序/IM 后端
 
-**入口：** `jsj-mini/src/main/java/com/zhs/MiniApplication.java`  
+**入口：** `jsj-mini/src/main/java/com/ddmc/MiniApplication.java`  
 **启动：** `cd jsj-mini && mvn spring-boot:run`
 
-#### 包结构（`com.zhs.*`）
+#### 包结构（`com.ddmc.*`）
 
 | 包 | 职责 |
 |----|------|
@@ -462,7 +462,7 @@ jsj-uni-app/src/
 | `im_group_member` | 群成员 | `role`(0成员/1管理员/2群主), `is_mute` |
 
 **ORM：** MyBatis-Plus 注解 Mapper，无 XML  
-**Mapper 位置：** `jsj-mini/src/main/java/com/zhs/mapper/`
+**Mapper 位置：** `jsj-mini/src/main/java/com/ddmc/mapper/`
 
 **逻辑删除：** 全局字段 `is_delete`（0=未删, 1=已删）
 
@@ -845,8 +845,8 @@ cd generator && mvn javafx:run
 | 模块 | 入口文件 |
 |------|----------|
 | generator | `generator/src/main/java/com/szmirren/Main.java` |
-| jsj-admin | `jsj-admin/src/main/java/com/zhs/JsjAdminApplication.java` |
+| jsj-admin | `jsj-admin/src/main/java/com/ddmc/JsjAdminApplication.java` |
 | jsj-admin-ui | `jsj-admin-ui/src/main.ts` |
-| jsj-mini | `jsj-mini/src/main/java/com/zhs/MiniApplication.java` |
+| jsj-mini | `jsj-mini/src/main/java/com/ddmc/MiniApplication.java` |
 | jsj-mini-app | `jsj-mini-app/app.js` |
 | jsj-uni-app | `jsj-uni-app/src/main.js` |

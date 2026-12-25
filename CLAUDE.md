@@ -234,7 +234,7 @@ spring:
 **连接地址：** `ws://localhost:9001/ws`
 
 **核心文件：**
-- `jsj-mini/src/main/java/com/zhs/netty/ImWebSocketServer.java` - Netty 服务器
+- `jsj-mini/src/main/java/com/ddmc/netty/ImWebSocketServer.java` - Netty 服务器
 - `config/NettyServerConfig.java` - Spring 启动后拉起 Netty
 - `netty/handler/WebSocketFrameHandler.java` - 消息分发入口
 - `netty/handler/ImHandlerFactory.java` - 按 MsgType 路由 Handler

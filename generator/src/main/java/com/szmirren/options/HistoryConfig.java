@@ -154,13 +154,13 @@ public class HistoryConfig {
 		this.mapperName = mapperName;
 		this.mapperPackage = mapperPackage;
 		this.codeFormat = codeFormat;
-		this.swaggerPackage = "com.zhs.common";
+		this.swaggerPackage = "com.ddmc.common";
 		this.swaggerName = "Swagger";
-		this.metaPackage = "com.zhs.handler";
-		this.metaName = "ZhsMetaObjectHandler";
+		this.metaPackage = "com.ddmc.handler";
+		this.metaName = "DdmcMetaObjectHandler";
 		this.mongoDtoPackage = mongoDtoPackage;
 		this.mongoDtoName = mongoDtoName + "MongoDto";
-		this.mongoListenPackage="com.zhs.configuration";
+		this.mongoListenPackage="com.ddmc.configuration";
 		this.mongoListenName="ApplicationReadyListener";
 		this.mongoListenPackage = mongoControllerPackage;
 		this.mongoControllerName = mongoControllerName;

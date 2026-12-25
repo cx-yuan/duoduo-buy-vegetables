@@ -5,11 +5,11 @@ import ${import};
 #end
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
-import com.zhs.common.annotation.Excel;
+import com.ddmc.common.annotation.Excel;
 #if($table.crud || $table.sub)
-import com.zhs.common.core.domain.BaseEntity;
+import com.ddmc.common.core.domain.BaseEntity;
 #elseif($table.tree)
-import com.zhs.common.core.domain.TreeEntity;
+import com.ddmc.common.core.domain.TreeEntity;
 #end
 
 /**

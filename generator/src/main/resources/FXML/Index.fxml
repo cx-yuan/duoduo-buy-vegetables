@@ -145,7 +145,7 @@
 																		<Insets right="3.0" />
 																	</GridPane.margin>
 																</Label>
-																<TextField fx:id="txtRequestPackage" text="com.zhs.request" GridPane.columnIndex="1" GridPane.rowIndex="8">
+																<TextField fx:id="txtRequestPackage" text="com.ddmc.request" GridPane.columnIndex="1" GridPane.rowIndex="8">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
@@ -171,7 +171,7 @@
 																		<Insets right="3.0" />
 																	</GridPane.margin>
 																</Label>
-																<TextField fx:id="txtResponsePackage" text="com.zhs.response" GridPane.columnIndex="1" GridPane.rowIndex="9">
+																<TextField fx:id="txtResponsePackage" text="com.ddmc.response" GridPane.columnIndex="1" GridPane.rowIndex="9">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
@@ -296,32 +296,32 @@
 																		<Insets right="3.0" />
 																	</GridPane.margin>
 																</Label>
-																<TextField fx:id="txtEntityPackage" text="com.zhs.service.model" GridPane.columnIndex="1" GridPane.rowIndex="2">
+																<TextField fx:id="txtEntityPackage" text="com.ddmc.service.model" GridPane.columnIndex="1" GridPane.rowIndex="2">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtServicePackage" text="com.zhs.service.service" GridPane.columnIndex="1" GridPane.rowIndex="3">
+																<TextField fx:id="txtServicePackage" text="com.ddmc.service.service" GridPane.columnIndex="1" GridPane.rowIndex="3">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtCreateDtoPackage" text="com.zhs.service.dto" GridPane.columnIndex="1" GridPane.rowIndex="7">
+																<TextField fx:id="txtCreateDtoPackage" text="com.ddmc.service.dto" GridPane.columnIndex="1" GridPane.rowIndex="7">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtServiceImplPackage" text="com.zhs.service.service.impl" GridPane.columnIndex="1" GridPane.rowIndex="4">
+																<TextField fx:id="txtServiceImplPackage" text="com.ddmc.service.service.impl" GridPane.columnIndex="1" GridPane.rowIndex="4">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtRouterPackage" text="com.zhs.controller" GridPane.columnIndex="1" GridPane.rowIndex="6">
+																<TextField fx:id="txtRouterPackage" text="com.ddmc.controller" GridPane.columnIndex="1" GridPane.rowIndex="6">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtSqlPackage" text="com.zhs.service.mapper" GridPane.columnIndex="1" GridPane.rowIndex="5">
+																<TextField fx:id="txtSqlPackage" text="com.ddmc.service.mapper" GridPane.columnIndex="1" GridPane.rowIndex="5">
 																	<font>
 																		<Font size="16.0" />
 																	</font>

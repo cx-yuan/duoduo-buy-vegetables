@@ -155,22 +155,22 @@
 																		<Insets right="3.0" />
 																	</GridPane.margin>
 																</Label>
-																<TextField fx:id="txtEntityPackage" text="com.zhs.mongodb.mongoDto" GridPane.columnIndex="1" GridPane.rowIndex="2">
+																<TextField fx:id="txtEntityPackage" text="com.ddmc.mongodb.mongoDto" GridPane.columnIndex="1" GridPane.rowIndex="2">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtServicePackage" text="com.zhs.mongodb.mongoService" GridPane.columnIndex="1" GridPane.rowIndex="3">
+																<TextField fx:id="txtServicePackage" text="com.ddmc.mongodb.mongoService" GridPane.columnIndex="1" GridPane.rowIndex="3">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtServiceImplPackage" text="com.zhs.mongodb.mongoService.impl" GridPane.columnIndex="1" GridPane.rowIndex="4">
+																<TextField fx:id="txtServiceImplPackage" text="com.ddmc.mongodb.mongoService.impl" GridPane.columnIndex="1" GridPane.rowIndex="4">
 																	<font>
 																		<Font size="16.0" />
 																	</font>
 																</TextField>
-																<TextField fx:id="txtRouterPackage" text="com.zhs.mongodb.mongoController" GridPane.columnIndex="1" GridPane.rowIndex="5">
+																<TextField fx:id="txtRouterPackage" text="com.ddmc.mongodb.mongoController" GridPane.columnIndex="1" GridPane.rowIndex="5">
 																	<font>
 																		<Font size="16.0" />
 																	</font>

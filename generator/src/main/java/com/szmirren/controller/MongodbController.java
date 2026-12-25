@@ -705,12 +705,12 @@ public class MongodbController extends BaseController {
 		content.setMongoDto(mongoDtoContent);
 
         //设置mongoListen属性
-        MongoListenContent mongoListenContent = new MongoListenContent("com.zhs.configuration","ApplicationReadyListener");
+        MongoListenContent mongoListenContent = new MongoListenContent("com.ddmc.configuration","ApplicationReadyListener");
         content.setMongoListen(mongoListenContent);
 
         //设置swagger属性
         // swagger 属性
-        SwaggerContent swaggerContent = new SwaggerContent("com.zhs.common","Swagger","${server.port}");
+        SwaggerContent swaggerContent = new SwaggerContent("com.ddmc.common","Swagger","${server.port}");
         content.setSwagger(swaggerContent);
 
 		//设置mongoController属性
@@ -760,7 +760,7 @@ public class MongodbController extends BaseController {
 
 	private void ensureUtilResponseR(GeneratorContent content, String projectPath, String codeFormat) {
 		try {
-			CreateFileUtil.createFile(content, Constant.TEMPLATE_NAME_R, projectPath, "com.zhs.util", "R" + Constant.JAVA_SUFFIX, codeFormat, false);
+			CreateFileUtil.createFile(content, Constant.TEMPLATE_NAME_R, projectPath, "com.ddmc.util", "R" + Constant.JAVA_SUFFIX, codeFormat, false);
 			LOG.debug("执行生成或跳过 R 统一响应类-->完成");
 		} catch (Exception e) {
 			LOG.error("执行生成 R-->失败:", e);
@@ -899,7 +899,7 @@ public class MongodbController extends BaseController {
 							if (templateName.equals(Constant.TEMPLATE_NAME_MONGO_LISTEN)) {
 								templateName = Constant.TEMPLATE_NAME_MONGO_LISTEN;
 							}
-							CreateFileUtil.createFile(content, templateName, projectPath, "com.zhs.configuration", "ApplicationReadyListener" + Constant.JAVA_SUFFIX, codeFormat,
+							CreateFileUtil.createFile(content, templateName, projectPath, "com.ddmc.configuration", "ApplicationReadyListener" + Constant.JAVA_SUFFIX, codeFormat,
 									mongoListenConfig.isOverrideFile());
 						}
 						LOG.debug("执行生成mongoListen-->成功!");
@@ -938,7 +938,7 @@ public class MongodbController extends BaseController {
                             if (templateName.equals(Constant.TEMPLATE_NAME_SWAGGER)) {
                                 templateName = Constant.TEMPLATE_NAME_SWAGGER;
                             }
-                            CreateFileUtil.createFile(content, templateName, projectPath, "com.zhs.common", "Swagger" + Constant.JAVA_SUFFIX, codeFormat,
+                            CreateFileUtil.createFile(content, templateName, projectPath, "com.ddmc.common", "Swagger" + Constant.JAVA_SUFFIX, codeFormat,
                                     swaggerConfig.isOverrideFile());
                         }
                         LOG.debug("执行生成swagger-->成功!");

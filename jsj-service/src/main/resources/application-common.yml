@@ -36,7 +36,7 @@ spring:
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
-  type-aliases-package: com.zhs.service.model
+  type-aliases-package: com.ddmc.service.model
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
@@ -48,4 +48,4 @@ mybatis-plus:
 
 logging:
   level:
-    com.zhs.service: info
+    com.ddmc.service: info

@@ -23,7 +23,7 @@ spring:
 
 logging:
   level:
-    com.zhs: info
+    com.ddmc: info
 
 # 微信小程序（mini 专属）
 wx:
