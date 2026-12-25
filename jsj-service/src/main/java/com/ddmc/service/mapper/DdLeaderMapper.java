@@ -45,9 +45,9 @@ public interface DdLeaderMapper extends BaseMapper<DdLeader> {
     DdLeader lockById(@Param("id") Long id);
 
     /**
-     * 按后台账号ID查询有效团长记录
+     * 按后台账号ID查询有效团长：要求团长未删除且启用、关联后台账号未删除且状态正常、且拥有有效的社区团长角色
      */
-    DdLeader selectActiveByUserId(@Param("userId") Long userId);
+    DdLeader selectValidLeaderBySysUserId(@Param("userId") Long userId);
 
     /**
      * 统计后台账号已绑定的团长记录数量（含已逻辑删除，用于唯一约束冲突判断）
@@ -65,7 +65,7 @@ public interface DdLeaderMapper extends BaseMapper<DdLeader> {
     long countPendingOrders(@Param("leaderId") Long leaderId);
 
     /**
-     * 校验团长有效：未删除、启用中，且关联后台账号未删除且状态正常
+     * 校验团长有效：未删除、启用中，且关联后台账号未删除、状态正常并拥有有效的社区团长角色
      */
     int countValidLeaderAccount(@Param("leaderId") Long leaderId);
 

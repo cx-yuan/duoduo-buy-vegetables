@@ -176,9 +176,10 @@ public class LeaderManageServiceImpl implements ILeaderManageService {
         if (sysUserId == null) {
             throw new BusinessException("未获取到登录账号信息");
         }
-        DdLeader leader = ddLeaderMapper.selectActiveByUserId(sysUserId);
+        // 同时校验团长状态、关联后台账号状态及有效社区团长角色
+        DdLeader leader = ddLeaderMapper.selectValidLeaderBySysUserId(sysUserId);
         if (leader == null) {
-            throw new BusinessException("当前账号未绑定团长信息，请联系平台管理员");
+            throw new BusinessException("当前账号未绑定有效团长或账号/角色已失效，请联系平台管理员");
         }
         return leader;
     }

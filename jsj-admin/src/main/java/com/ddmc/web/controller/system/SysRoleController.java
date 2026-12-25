@@ -27,6 +27,7 @@ import com.ddmc.common.utils.poi.ExcelUtil;
 import com.ddmc.framework.web.service.SysPermissionService;
 import com.ddmc.framework.web.service.TokenService;
 import com.ddmc.system.model.SysUserRole;
+import com.ddmc.system.service.ILeaderAccountService;
 import com.ddmc.system.service.ISysDeptService;
 import com.ddmc.system.service.ISysRoleService;
 import com.ddmc.system.service.ISysUserService;
@@ -54,6 +55,9 @@ public class SysRoleController extends BaseController
 
     @Autowired
     private ISysDeptService deptService;
+
+    @Autowired
+    private ILeaderAccountService leaderAccountService;
 
     @PreAuthorize("@ss.hasPermi('system:role:list')")
     @GetMapping("/list")
@@ -221,6 +225,10 @@ public class SysRoleController extends BaseController
     @PutMapping("/authUser/cancel")
     public AjaxResult cancelAuthUser(@RequestBody SysUserRole userRole)
     {
+        if (leaderAccountService.isLeaderAccount(userRole.getUserId()))
+        {
+            return error("社区团长角色由「团长管理」维护，不允许通过角色管理调整");
+        }
         return toAjax(roleService.deleteAuthUser(userRole));
     }
 
@@ -232,6 +240,10 @@ public class SysRoleController extends BaseController
     @PutMapping("/authUser/cancelAll")
     public AjaxResult cancelAuthUserAll(Long roleId, Long[] userIds)
     {
+        if (containsLeaderAccount(userIds))
+        {
+            return error("社区团长角色由「团长管理」维护，不允许通过角色管理调整");
+        }
         return toAjax(roleService.deleteAuthUsers(roleId, userIds));
     }
 
@@ -244,7 +256,30 @@ public class SysRoleController extends BaseController
     public AjaxResult selectAuthUserAll(Long roleId, Long[] userIds)
     {
         roleService.checkRoleDataScope(roleId);
+        if (containsLeaderAccount(userIds))
+        {
+            return error("社区团长角色由「团长管理」维护，不允许通过角色管理调整");
+        }
         return toAjax(roleService.insertAuthUsers(roleId, userIds));
+    }
+
+    /**
+     * 判断待调整用户中是否包含社区团长账号（团长账号的角色由「团长管理」维护）
+     */
+    private boolean containsLeaderAccount(Long[] userIds)
+    {
+        if (userIds == null)
+        {
+            return false;
+        }
+        for (Long userId : userIds)
+        {
+            if (leaderAccountService.isLeaderAccount(userId))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

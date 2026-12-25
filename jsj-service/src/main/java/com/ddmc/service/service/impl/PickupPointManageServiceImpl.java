@@ -36,11 +36,15 @@ import java.util.regex.Pattern;
  * <p>业务规则：</p>
  * <ul>
  *     <li>自提点编码唯一（含已逻辑删除数据占用的编码）</li>
- *     <li>新增或启用自提点（以及变更负责人）时，关联团长及后台账号必须有效</li>
+ *     <li>新增或变更负责人时，关联团长及后台账号（含有效团长角色）必须有效</li>
  *     <li>自提点存在未完成订单时禁止变更负责人；停用仅改状态，保留历史订单/核销/消费者关联数据</li>
+ *     <li>普通新增/编辑接口不提供启停能力：新增默认启用，编辑不修改状态，启停统一走状态接口</li>
  *     <li>团长端只能按当前登录账号解析团长并维护本人自提点的联系方式</li>
  *     <li>消费者端只展示未删除、已启用且所属团长有效的自提点；已选自提点被停用后仅提示重新选择，不自动更换</li>
  * </ul>
+ *
+ * <p>并发与锁顺序约定：涉及团长与自提点的写操作统一按「dd_leader 行 → dd_pickup_point 行」顺序加锁；
+ * 消费者选择自提点按「user 行 → dd_pickup_point 行」顺序加锁；所有校验均使用加锁后的最新数据。</p>
  */
 @Service
 @Slf4j
@@ -119,21 +123,21 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
             throw new BusinessException("自提点状态不合法");
         }
 
-        // 自提点编码唯一（含已逻辑删除数据占用的编码）
-        long activeCodeCount = ddPickupPointMapper.selectCount(Wrappers.<DdPickupPoint>lambdaQuery()
-                .eq(DdPickupPoint::getPointCode, pointCode)
-                .ne(!creating, DdPickupPoint::getId, command.getId()));
-        if (activeCodeCount > 0) {
-            throw new BusinessException("自提点编码已存在：" + pointCode);
+        // 统一锁顺序：先锁定团长行（与团长停用、自提点启停一致），再锁定自提点行
+        DdLeader lockedLeader = ddLeaderMapper.lockById(leaderId);
+        if (lockedLeader == null) {
+            throw new BusinessException("负责人不存在或已删除");
         }
-        if (ddPickupPointMapper.countByCodeIgnoreDelete(pointCode, creating ? null : command.getId()) > 0) {
-            throw new BusinessException("自提点编码已被已删除自提点占用，请更换编码");
-        }
-
         Long operatorId = command.getOperatorId();
+
         if (creating) {
-            // 新增时关联团长及后台账号必须有效
-            requireLeaderAccountValid(leaderId);
+            // 新增自提点默认启用；启停统一通过状态接口处理，普通编辑接口不接受启停变更
+            if (statusInput != null && statusInput != STATUS_ENABLED) {
+                throw new BusinessException("新增自提点默认启用，启停请使用启用/停用操作");
+            }
+            // 关联团长及后台账号（含有效团长角色）必须有效（已持有团长行锁，基于最新数据校验）
+            requireLeaderValid(lockedLeader);
+            checkCodeUnique(pointCode, null);
             DdPickupPoint entity = new DdPickupPoint();
             entity.setLeaderId(leaderId);
             entity.setPointCode(pointCode);
@@ -145,7 +149,7 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
             entity.setContactName(contactName);
             entity.setContactPhone(contactPhone);
             entity.setBusinessHours(StringUtils.hasText(businessHours) ? businessHours : null);
-            entity.setStatus(statusInput == null ? STATUS_ENABLED : statusInput);
+            entity.setStatus(STATUS_ENABLED);
             entity.setIsDelete(0);
             entity.setCreateBy(operatorId);
             entity.setUpdateBy(operatorId);
@@ -161,27 +165,27 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
             return entity.getId();
         }
 
+        // 编辑：在团长行锁之后锁定自提点行，读取最新状态/负责人
         DdPickupPoint existing = ddPickupPointMapper.lockById(command.getId());
         if (existing == null) {
             throw new BusinessException("自提点不存在或已删除");
         }
-        int finalStatus = statusInput == null
-                ? (existing.getStatus() == null ? STATUS_ENABLED : existing.getStatus())
-                : statusInput;
-        boolean leaderChanged = !Objects.equals(leaderId, existing.getLeaderId());
-        DdLeader leader = ddLeaderMapper.selectById(leaderId);
-        if (leader == null) {
-            throw new BusinessException("负责人不存在或已删除");
+        // 普通编辑接口不得直接修改启停状态
+        if (statusInput != null && !Objects.equals(statusInput, existing.getStatus())) {
+            throw new BusinessException("自提点启停请通过启用/停用操作变更");
         }
+        checkCodeUnique(pointCode, existing.getId());
+
+        boolean leaderChanged = !Objects.equals(leaderId, existing.getLeaderId());
         if (leaderChanged) {
             long pendingOrders = ddPickupPointMapper.countPendingOrdersByPoint(existing.getId());
             if (pendingOrders > 0) {
                 throw new BusinessException("该自提点存在未完成订单，不允许变更负责人");
             }
         }
-        // 启用自提点或变更负责人时，关联团长及后台账号必须有效
-        if (finalStatus == STATUS_ENABLED || leaderChanged) {
-            requireLeaderAccountValid(leaderId);
+        // 启用中的自提点或变更负责人时，关联团长及后台账号必须有效
+        if (Objects.equals(existing.getStatus(), STATUS_ENABLED) || leaderChanged) {
+            requireLeaderValid(lockedLeader);
         }
         try {
             int rows = ddPickupPointMapper.update(null, Wrappers.<DdPickupPoint>lambdaUpdate()
@@ -196,7 +200,6 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
                     .set(DdPickupPoint::getContactName, contactName)
                     .set(DdPickupPoint::getContactPhone, contactPhone)
                     .set(DdPickupPoint::getBusinessHours, StringUtils.hasText(businessHours) ? businessHours : null)
-                    .set(DdPickupPoint::getStatus, finalStatus)
                     .set(DdPickupPoint::getUpdateBy, operatorId));
             if (rows <= 0) {
                 throw new BusinessException("自提点信息更新失败，请重试");
@@ -218,16 +221,45 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
         if (status == null || (status != STATUS_DISABLED && status != STATUS_ENABLED)) {
             throw new BusinessException("自提点状态不合法");
         }
+        if (status == STATUS_ENABLED) {
+            // 启用：统一锁顺序 团长行 -> 自提点行，与团长停用、自提点编辑保持串行
+            DdPickupPoint snapshot = ddPickupPointMapper.selectById(command.getId());
+            if (snapshot == null) {
+                throw new BusinessException("自提点不存在或已删除");
+            }
+            DdLeader lockedLeader = ddLeaderMapper.lockById(snapshot.getLeaderId());
+            if (lockedLeader == null) {
+                throw new BusinessException("关联团长不存在或已删除，无法启用");
+            }
+            DdPickupPoint existing = ddPickupPointMapper.lockById(command.getId());
+            if (existing == null) {
+                throw new BusinessException("自提点不存在或已删除");
+            }
+            if (!Objects.equals(existing.getLeaderId(), snapshot.getLeaderId())) {
+                // 加锁期间负责人被并发变更，需重新加载后重试，避免基于错误的团长锁校验
+                throw new BusinessException("自提点信息已变更，请刷新页面后重试");
+            }
+            if (Objects.equals(existing.getStatus(), status)) {
+                return true;
+            }
+            requireLeaderValid(lockedLeader);
+            int rows = ddPickupPointMapper.update(null, Wrappers.<DdPickupPoint>lambdaUpdate()
+                    .eq(DdPickupPoint::getId, existing.getId())
+                    .set(DdPickupPoint::getStatus, status)
+                    .set(DdPickupPoint::getUpdateBy, command.getOperatorId()));
+            if (rows <= 0) {
+                throw new BusinessException("自提点状态更新失败，请重试");
+            }
+            return true;
+        }
+
+        // 停用：仅锁定自提点行；停用不影响已有订单履约与历史数据
         DdPickupPoint existing = ddPickupPointMapper.lockById(command.getId());
         if (existing == null) {
             throw new BusinessException("自提点不存在或已删除");
         }
         if (Objects.equals(existing.getStatus(), status)) {
             return true;
-        }
-        if (status == STATUS_ENABLED) {
-            // 启用自提点时，关联团长及后台账号必须有效
-            requireLeaderAccountValid(existing.getLeaderId());
         }
         int rows = ddPickupPointMapper.update(null, Wrappers.<DdPickupPoint>lambdaUpdate()
                 .eq(DdPickupPoint::getId, existing.getId())
@@ -267,7 +299,7 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
             throw new BusinessException("营业时间长度不能超过" + MAX_BUSINESS_HOURS_LENGTH + "个字符");
         }
 
-        // 按当前登录后台账号解析团长，不信任前端传入的团长ID
+        // 按当前登录后台账号解析有效团长，不信任前端传入的团长ID
         DdLeader leader = leaderManageService.requireLeaderBySysUserId(command.getOperatorId());
         DdPickupPoint point = ddPickupPointMapper.lockById(command.getPickupPointId());
         if (point == null || !Objects.equals(point.getLeaderId(), leader.getId())) {
@@ -329,7 +361,11 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
         if (!Objects.equals(user.getStatus(), USER_STATUS_NORMAL)) {
             throw new BusinessException("账号已被禁用，请联系客服");
         }
-        // 保存时再次校验自提点是否可用（未删除、已启用且所属团长有效）
+        // 锁定自提点行并基于最新状态校验可用性，防止选中并发停用的自提点
+        DdPickupPoint lockedPoint = ddPickupPointMapper.lockById(pickupPointId);
+        if (lockedPoint == null) {
+            throw new BusinessException("该自提点已停用或不可用，请重新选择");
+        }
         requireAvailablePickupPoint(pickupPointId);
 
         DdUserPickupPoint existing = ddUserPickupPointMapper.lockByUserId(userId);
@@ -388,6 +424,18 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
 
     // ==================== 内部校验 ====================
 
+    private void checkCodeUnique(String pointCode, Long excludeId) {
+        long activeCodeCount = ddPickupPointMapper.selectCount(Wrappers.<DdPickupPoint>lambdaQuery()
+                .eq(DdPickupPoint::getPointCode, pointCode)
+                .ne(excludeId != null, DdPickupPoint::getId, excludeId));
+        if (activeCodeCount > 0) {
+            throw new BusinessException("自提点编码已存在：" + pointCode);
+        }
+        if (ddPickupPointMapper.countByCodeIgnoreDelete(pointCode, excludeId) > 0) {
+            throw new BusinessException("自提点编码已被已删除自提点占用，请更换编码");
+        }
+    }
+
     private void validateFields(String pointCode, String pointName, String province, String city, String district,
                                 String address, String contactName, String contactPhone, String businessHours) {
         if (!StringUtils.hasText(pointCode)) {
@@ -440,11 +488,12 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
     }
 
     /**
-     * 校验团长及关联后台账号有效（未删除、团长启用、账号未删除且状态正常）
+     * 校验已加锁的团长有效：团长启用中，且关联后台账号未删除、状态正常并拥有有效的社区团长角色
      */
-    private void requireLeaderAccountValid(Long leaderId) {
-        if (leaderId == null || ddLeaderMapper.countValidLeaderAccount(leaderId) <= 0) {
-            throw new BusinessException("关联团长已停用或后台账号无效，请选择有效团长");
+    private void requireLeaderValid(DdLeader lockedLeader) {
+        if (lockedLeader == null || !Objects.equals(lockedLeader.getStatus(), STATUS_ENABLED)
+                || ddLeaderMapper.countValidLeaderAccount(lockedLeader.getId()) <= 0) {
+            throw new BusinessException("关联团长已停用或后台账号/角色无效，请选择有效团长");
         }
     }
 

@@ -31,6 +31,7 @@ import com.ddmc.system.mapper.SysUserRoleMapper;
 import com.ddmc.system.service.ISysConfigService;
 import com.ddmc.system.service.ISysDeptService;
 import com.ddmc.system.service.ISysUserService;
+import com.ddmc.service.mapper.DdLeaderMapper;
 
 /**
  * 用户 业务层处理
@@ -62,6 +63,9 @@ public class SysUserServiceImpl implements ISysUserService
 
     @Autowired
     private ISysDeptService deptService;
+
+    @Autowired
+    private DdLeaderMapper ddLeaderMapper;
 
     @Autowired
     protected Validator validator;
@@ -530,6 +534,10 @@ public class SysUserServiceImpl implements ISysUserService
                     checkUserAllowed(u);
                     checkUserDataScope(u.getUserId());
                     deptService.checkDeptDataScope(user.getDeptId());
+                    if (ddLeaderMapper.countByUserId(u.getUserId()) > 0)
+                    {
+                        throw new ServiceException("社区团长账号不允许通过批量导入修改，请通过「团长管理」维护");
+                    }
                     user.setUserId(u.getUserId());
                     user.setDeptId(u.getDeptId());
                     user.setUpdateBy(operName);

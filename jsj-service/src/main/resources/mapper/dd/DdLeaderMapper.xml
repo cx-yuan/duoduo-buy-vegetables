@@ -73,12 +73,23 @@
         FOR UPDATE
     </select>
 
-    <!-- 按后台账号查询有效团长 -->
-    <select id="selectActiveByUserId" resultType="com.ddmc.service.model.DdLeader">
-        SELECT *
-        FROM dd_leader
-        WHERE user_id = #{userId}
-          AND is_delete = 0
+    <!-- 按后台账号查询有效团长：团长启用 + 账号正常 + 拥有有效社区团长角色 -->
+    <select id="selectValidLeaderBySysUserId" resultType="com.ddmc.service.model.DdLeader">
+        SELECT l.*
+        FROM dd_leader l
+        JOIN sys_user u ON u.user_id = l.user_id
+                       AND u.del_flag = '0'
+                       AND u.status = '0'
+        WHERE l.user_id = #{userId}
+          AND l.is_delete = 0
+          AND l.status = 1
+          AND EXISTS (SELECT 1
+                      FROM sys_user_role ur
+                      JOIN sys_role r ON r.role_id = ur.role_id
+                                    AND r.del_flag = '0'
+                                    AND r.status = '0'
+                      WHERE ur.user_id = l.user_id
+                        AND r.role_key = 'community_leader')
         LIMIT 1
     </select>
 
@@ -109,7 +120,7 @@
           AND o.order_status IN (0, 1, 2, 3)
     </select>
 
-    <!-- 校验团长有效：未删除、启用中且关联后台账号有效 -->
+    <!-- 校验团长有效：未删除、启用中且关联后台账号有效并拥有社区团长角色 -->
     <select id="countValidLeaderAccount" resultType="java.lang.Integer">
         SELECT COUNT(1)
         FROM dd_leader l
@@ -119,6 +130,13 @@
           AND l.status = 1
           AND u.del_flag = '0'
           AND u.status = '0'
+          AND EXISTS (SELECT 1
+                      FROM sys_user_role ur
+                      JOIN sys_role r ON r.role_id = ur.role_id
+                                    AND r.del_flag = '0'
+                                    AND r.status = '0'
+                      WHERE ur.user_id = l.user_id
+                        AND r.role_key = 'community_leader')
     </select>
 
 </mapper>

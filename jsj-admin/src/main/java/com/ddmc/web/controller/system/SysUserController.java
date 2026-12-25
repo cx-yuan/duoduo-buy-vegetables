@@ -301,15 +301,17 @@ public class SysUserController extends BaseController
             return "社区团长手机号请通过「团长管理」维护";
         }
         Long[] roleIds = user.getRoleIds();
-        if (roleIds != null)
+        if (roleIds == null || roleIds.length == 0)
         {
-            List<Long> current = roleService.selectRoleListByUserId(user.getUserId());
-            Set<Long> reqSet = new HashSet<>(Arrays.asList(roleIds));
-            Set<Long> curSet = current == null ? Collections.emptySet() : new HashSet<>(current);
-            if (!reqSet.equals(curSet))
-            {
-                return "社区团长角色由「团长管理」维护，不允许通过用户管理调整";
-            }
+            // 未传角色参数时继续更新会清空团长角色，直接拒绝
+            return "社区团长角色由「团长管理」维护，不允许通过用户管理调整";
+        }
+        List<Long> current = roleService.selectRoleListByUserId(user.getUserId());
+        Set<Long> reqSet = new HashSet<>(Arrays.asList(roleIds));
+        Set<Long> curSet = current == null ? Collections.emptySet() : new HashSet<>(current);
+        if (!reqSet.equals(curSet))
+        {
+            return "社区团长角色由「团长管理」维护，不允许通过用户管理调整";
         }
         return null;
     }

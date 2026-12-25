@@ -24,6 +24,7 @@ import com.ddmc.common.utils.file.FileUploadUtils;
 import com.ddmc.common.utils.file.FileUtils;
 import com.ddmc.common.utils.file.MimeTypeUtils;
 import com.ddmc.framework.web.service.TokenService;
+import com.ddmc.system.service.ILeaderAccountService;
 import com.ddmc.system.service.ISysUserService;
 
 /**
@@ -40,6 +41,9 @@ public class SysProfileController extends BaseController
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private ILeaderAccountService leaderAccountService;
 
     /**
      * 个人信息
@@ -64,6 +68,11 @@ public class SysProfileController extends BaseController
     {
         LoginUser loginUser = getLoginUser();
         SysUser currentUser = loginUser.getUser();
+        // 社区团长账号资料由「团长管理」统一维护，防止个人中心修改姓名/手机号导致与团长档案不一致
+        if (leaderAccountService.isLeaderAccount(loginUser.getUserId()))
+        {
+            return error("社区团长资料（姓名、手机号等）请通过「团长管理」维护，个人中心仅支持修改密码与头像");
+        }
         currentUser.setNickName(user.getNickName());
         currentUser.setEmail(user.getEmail());
         currentUser.setPhonenumber(user.getPhonenumber());

@@ -15,6 +15,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import com.ddmc.common.constant.CacheConstants;
 import com.ddmc.common.constant.Constants;
+import com.ddmc.common.constant.UserConstants;
+import com.ddmc.common.enums.UserStatus;
+import com.ddmc.system.mapper.SysUserMapper;
+import com.ddmc.system.model.SysUser;
 import com.ddmc.system.model.LoginUser;
 import com.ddmc.common.core.redis.RedisCache;
 import com.ddmc.common.utils.ServletUtils;
@@ -60,6 +64,9 @@ public class TokenService
     @Autowired
     private RedisCache redisCache;
 
+    @Autowired
+    private SysUserMapper userMapper;
+
     /**
      * 初始化签名密钥：
      * HS512 要求 ≥64 字节。若配置的 secret 不够长，走 SHA-512 派生一个安全长度的密钥，
@@ -95,7 +102,18 @@ public class TokenService
             Claims claims = parseToken(token);
             String uuid = (String) claims.get(Constants.LOGIN_USER_KEY);
             String userKey = getTokenKey(uuid);
-            return redisCache.getCacheObject(userKey);
+            LoginUser loginUser = redisCache.getCacheObject(userKey);
+            if (loginUser == null)
+            {
+                return null;
+            }
+            // 每次鉴权校验账号有效性（未删除且状态正常）：已停用账号（如停用团长）即使会话残留或被并发续期也无法继续访问
+            if (!isAccountActive(loginUser))
+            {
+                redisCache.deleteObject(userKey);
+                return null;
+            }
+            return loginUser;
         }
         catch (ExpiredJwtException e)
         {
@@ -160,7 +178,10 @@ public class TokenService
         String token = IdUtils.fastUUID();
         loginUser.setToken(token);
         setUserAgent(loginUser);
-        refreshToken(loginUser);
+        loginUser.setLoginTime(System.currentTimeMillis());
+        loginUser.setExpireTime(loginUser.getLoginTime() + expireTime * MILLIS_MINUTE);
+        // 登录时创建新会话（无条件写入）
+        redisCache.setCacheObject(getTokenKey(token), loginUser, expireTime, TimeUnit.MINUTES);
 
         Map<String, Object> claims = Map.of(
                 Constants.LOGIN_USER_KEY, token,
@@ -178,12 +199,31 @@ public class TokenService
         }
     }
 
+    /**
+     * 刷新/续期已有会话：仅在 Redis 中该会话仍存在时写入，
+     * 防止已撤销（停用/退出/踢下线）的旧 Token 被并发请求或权限刷新重新写回而“复活”。
+     */
     public void refreshToken(LoginUser loginUser)
     {
         loginUser.setLoginTime(System.currentTimeMillis());
         loginUser.setExpireTime(loginUser.getLoginTime() + expireTime * MILLIS_MINUTE);
         String userKey = getTokenKey(loginUser.getToken());
-        redisCache.setCacheObject(userKey, loginUser, expireTime, TimeUnit.MINUTES);
+        redisCache.setCacheObjectIfPresent(userKey, loginUser, expireTime, TimeUnit.MINUTES);
+    }
+
+    /**
+     * 校验缓存会话对应的后台账号是否仍有效（未删除且状态正常）
+     */
+    private boolean isAccountActive(LoginUser loginUser)
+    {
+        if (loginUser == null || loginUser.getUserId() == null)
+        {
+            return false;
+        }
+        SysUser dbUser = userMapper.selectUserById(loginUser.getUserId());
+        return dbUser != null
+                && !UserStatus.DELETED.getCode().equals(dbUser.getDelFlag())
+                && UserConstants.NORMAL.equals(dbUser.getStatus());
     }
 
     public void setUserAgent(LoginUser loginUser)

@@ -144,11 +144,10 @@
               <el-input v-model="form.businessHours" placeholder="如 07:00-21:00" maxlength="128" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="状态">
-              <el-radio-group v-model="form.status">
-                <el-radio v-for="dict in dd_common_status" :key="dict.value" :value="Number(dict.value)">{{ dict.label }}</el-radio>
-              </el-radio-group>
+          <el-col :span="12" v-if="dialogMode === 'edit'">
+            <el-form-item label="当前状态">
+              <dict-tag :options="dd_common_status" :value="form.status" />
+              <span class="tip inline-tip">启停请通过列表中的启用/停用操作</span>
             </el-form-item>
           </el-col>
         </el-row>
@@ -370,8 +369,7 @@ function submitForm() {
     leaderId: form.leaderId,
     contactName,
     contactPhone,
-    businessHours: form.businessHours.trim(),
-    status: form.status
+    businessHours: form.businessHours.trim()
   }
   const request = dialogMode.value === 'add' ? addPickupPoint(payload) : updatePickupPoint(payload)
   request.then(() => {
@@ -458,5 +456,11 @@ getList()
   color: var(--el-text-color-secondary);
   line-height: 1.6;
   margin-top: 4px;
+}
+
+.dd-pickup-dialog .dialog-form .inline-tip {
+  width: auto;
+  margin-top: 0;
+  margin-left: 10px;
 }
 </style>

@@ -51,6 +51,21 @@ public class RedisCache
     }
 
     /**
+     * 仅当 key 已存在时才写入缓存（用于会话续期/更新，避免已撤销的会话被并发请求重新写回）
+     *
+     * @param key 缓存的键值
+     * @param value 缓存的值
+     * @param timeout 时间
+     * @param timeUnit 时间颗粒度
+     * @return true=写入成功；false=key 不存在（会话已失效）
+     */
+    public <T> boolean setCacheObjectIfPresent(final String key, final T value, final long timeout, final TimeUnit timeUnit)
+    {
+        Boolean result = redisTemplate.opsForValue().setIfPresent(key, value, timeout, timeUnit);
+        return Boolean.TRUE.equals(result);
+    }
+
+    /**
      * 设置有效时间
      *
      * @param key Redis键

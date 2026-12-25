@@ -3,8 +3,11 @@ package com.ddmc.system.service.impl;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.ddmc.common.constant.UserConstants;
 import com.ddmc.common.exception.ServiceException;
 import com.ddmc.common.utils.SecurityUtils;
@@ -116,7 +119,16 @@ public class LeaderAccountServiceImpl implements ILeaderAccountService
         // 仅绑定社区团长角色，避免创建出高权限账号
         user.setRoleIds(new Long[] { leaderRole.getRoleId() });
 
-        int rows = userService.insertUser(user);
+        int rows;
+        try
+        {
+            rows = userService.insertUser(user);
+        }
+        catch (DuplicateKeyException e)
+        {
+            // 并发创建同一登录账号时由 sys_user.user_name 唯一索引兜底（见增量SQL）
+            throw new ServiceException("登录账号已存在：" + userName);
+        }
         if (rows <= 0 || user.getUserId() == null)
         {
             throw new ServiceException("团长账号创建失败，请重试");
@@ -133,6 +145,14 @@ public class LeaderAccountServiceImpl implements ILeaderAccountService
     {
         // 更新团长档案（含字段校验），并同步后台账号昵称与手机号
         DdLeader updated = leaderManageService.updateLeaderProfile(command);
+        // 手机号需在后台账号中唯一（排除本人账号）
+        SysUser phoneCheck = new SysUser();
+        phoneCheck.setUserId(updated.getUserId());
+        phoneCheck.setPhonenumber(updated.getPhone());
+        if (!userService.checkPhoneUnique(phoneCheck))
+        {
+            throw new ServiceException("手机号已被其他后台账号使用：" + updated.getPhone());
+        }
         int rows = userMapper.updateLeaderAccountProfile(updated.getUserId(), updated.getLeaderName(),
                 updated.getPhone(), command.getOperatorName());
         if (rows <= 0)
@@ -161,10 +181,37 @@ public class LeaderAccountServiceImpl implements ILeaderAccountService
         }
         if (Integer.valueOf(0).equals(leader.getStatus()))
         {
-            // 停用后立即使已签发的后台Token失效，重新启用后需重新登录
-            tokenService.delLoginUserByUserId(leader.getUserId());
+            // 停用后立即使已签发的后台Token失效，重新启用后需重新登录。
+            // 放在事务提交后执行：避免数据库事务回滚时已误删会话，也避免提交前会话被并发请求续期
+            revokeTokensAfterCommit(leader.getUserId());
         }
         return true;
+    }
+
+    /**
+     * 在事务提交成功后撤销该账号的全部后台会话；若当前无事务则立即执行
+     */
+    private void revokeTokensAfterCommit(Long userId)
+    {
+        if (userId == null)
+        {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    tokenService.delLoginUserByUserId(userId);
+                }
+            });
+        }
+        else
+        {
+            tokenService.delLoginUserByUserId(userId);
+        }
     }
 
     @Override
