@@ -6,7 +6,9 @@ import { connect as connectIm, disconnect as disconnectIm } from '@/utils/websoc
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: getToken(),
-    userInfo: getUserInfo()
+    userInfo: getUserInfo(),
+    // 退出登录进行中标记，避免重复触发退出流程
+    loggingOut: false
   }),
 
   getters: {
@@ -15,6 +17,14 @@ export const useUserStore = defineStore('user', {
   },
 
   actions: {
+    /**
+     * 清除内存中的登录状态（401 统一处理 / 退出登录时调用）
+     */
+    resetState() {
+      this.token = ''
+      this.userInfo = null
+    },
+
     async login(phone, code) {
       const res = await phoneLogin(phone, code)
       this.token = res.token
@@ -33,12 +43,19 @@ export const useUserStore = defineStore('user', {
     },
 
     async logout() {
-      try { await logoutApi() } catch (e) { /* ignore */ }
-      try { disconnectIm() } catch (e) { /* ignore */ }
-      this.token = ''
-      this.userInfo = null
-      clearAuth()
-      uni.reLaunch({ url: '/pages/login/index' })
+      // 防重复提交：退出进行中时直接忽略后续调用
+      if (this.loggingOut) return
+      this.loggingOut = true
+      try {
+        // 退出接口已设置 skipAuthHandler，Token 已失效时不会触发全局 401 跳转，避免循环 401 与重复提示
+        try { await logoutApi() } catch (e) { /* ignore */ }
+        try { disconnectIm() } catch (e) { /* ignore */ }
+        this.resetState()
+        clearAuth()
+        uni.reLaunch({ url: '/pages/login/index' })
+      } finally {
+        this.loggingOut = false
+      }
     },
 
     /**

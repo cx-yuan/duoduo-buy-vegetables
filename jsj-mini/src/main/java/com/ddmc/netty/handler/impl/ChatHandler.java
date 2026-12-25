@@ -8,6 +8,7 @@ import com.ddmc.netty.protocol.ChatBody;
 import com.ddmc.netty.protocol.ImPacket;
 import com.ddmc.netty.protocol.MsgType;
 import com.ddmc.netty.session.ImChannelAttrKeys;
+import com.ddmc.netty.session.ImSessionGuard;
 import com.ddmc.netty.session.ImSessionManager;
 import com.ddmc.service.dto.im.SingleChatCommand;
 import com.ddmc.service.im.ImChatService;
@@ -34,6 +35,9 @@ public class ChatHandler implements IImHandler {
 
     @Autowired
     private ImChatService imChatService;
+
+    @Autowired
+    private ImSessionGuard sessionGuard;
 
     @Override
     public MsgType supportType() {
@@ -70,9 +74,14 @@ public class ChatHandler implements IImHandler {
         ack.setBody(Map.of("msgId", msgId, "clientMsgId", chatBody.getClientMsgId() != null ? chatBody.getClientMsgId() : ""));
         WebSocketFrameHandler.sendPacket(ctx, ack);
 
-        // 推送给接收方（如果在线）
+        // 推送给接收方（如果在线且登录态仍有效）
         Channel receiverChannel = sessionManager.getChannel(chatBody.getReceiverId());
         if (receiverChannel != null && receiverChannel.isActive()) {
+            if (!sessionGuard.isSessionValid(receiverChannel)) {
+                // 目标会话登录态已失效（账号被禁用/Token撤销/会话过期）：清理连接，不再推送
+                sessionGuard.invalidate(receiverChannel);
+                return;
+            }
             ImPacket push = new ImPacket();
             push.setMsgType(MsgType.MSG_PUSH.getCode());
             push.setTimestamp(System.currentTimeMillis());

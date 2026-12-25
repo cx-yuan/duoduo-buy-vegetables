@@ -7,6 +7,7 @@ import com.ddmc.netty.protocol.GroupChatBody;
 import com.ddmc.netty.protocol.ImPacket;
 import com.ddmc.netty.protocol.MsgType;
 import com.ddmc.netty.session.ImChannelAttrKeys;
+import com.ddmc.netty.session.ImSessionGuard;
 import com.ddmc.netty.session.ImSessionManager;
 import com.ddmc.service.dto.im.GroupChatCommand;
 import com.ddmc.service.im.ImChatService;
@@ -38,6 +39,9 @@ public class GroupChatHandler implements IImHandler {
 
     @Autowired
     private ImGroupService imGroupService;
+
+    @Autowired
+    private ImSessionGuard sessionGuard;
 
     @Override
     public MsgType supportType() {
@@ -96,6 +100,11 @@ public class GroupChatHandler implements IImHandler {
             }
             Channel memberChannel = sessionManager.getChannel(memberId);
             if (memberChannel != null && memberChannel.isActive()) {
+                // 推送前确认目标会话登录态仍然有效（失效则清理连接并跳过推送）
+                if (!sessionGuard.isSessionValid(memberChannel)) {
+                    sessionGuard.invalidate(memberChannel);
+                    continue;
+                }
                 memberChannel.writeAndFlush(new TextWebSocketFrame(pushJson));
             }
         }

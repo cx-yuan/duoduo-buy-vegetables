@@ -1,13 +1,19 @@
 import { getToken, clearAuth } from './auth'
 import { disconnect as disconnectIm } from './websocket'
 import { getClientType } from './platform'
+import { useUserStore } from '@/store/modules/user'
 import config from '@/config'
 
-// 全局重登录锁 — 多个并发 401 只会触发一次 reLaunch / 清 token
+// 全局重登录锁 — 多个并发 401 只会触发一次清理与 reLaunch
 let isRelogin = false
 
+/**
+ * 统一请求封装
+ * @param {object} options 请求参数
+ * @param {boolean} [options.skipAuthHandler=false] 为 true 时不触发全局 401 处理（用于退出登录接口，避免重复跳转与循环 401）
+ */
 const request = (options) => {
-  const { url, method = 'POST', data, header = {} } = options
+  const { url, method = 'POST', data, header = {}, skipAuthHandler = false } = options
 
   const token = getToken()
   const defaultHeader = {
@@ -32,14 +38,14 @@ const request = (options) => {
           if (resData.code === 200) {
             resolve(resData.data)
           } else if (resData.code === 401) {
-            handleUnauthorized()
+            if (!skipAuthHandler) handleUnauthorized()
             reject(resData)
           } else {
             uni.showToast({ title: resData.msg || '请求失败', icon: 'none' })
             reject(resData)
           }
         } else if (statusCode === 401) {
-          handleUnauthorized()
+          if (!skipAuthHandler) handleUnauthorized()
           reject(res)
         } else {
           reject(res)
@@ -55,13 +61,21 @@ const request = (options) => {
 
 /**
  * 401 统一处理 — 多接口并发 401 时只走一次
+ * 统一清除本地 Token、用户信息及 Pinia 登录状态，断开失效的 IM 连接，提示后进入登录页
  */
 function handleUnauthorized() {
   if (isRelogin) return
   isRelogin = true
-  // 清理本地登录状态，断开 IM 连接并给出明确提示后进入登录页
-  try { disconnectIm() } catch (e) { /* ignore */ }
+  // 1. 清除本地 Token 与用户信息
   clearAuth()
+  // 2. 清除 Pinia 登录状态（避免页面仍持有旧登录态）
+  try {
+    const userStore = useUserStore()
+    userStore.resetState()
+  } catch (e) { /* Pinia 尚未初始化时忽略 */ }
+  // 3. 断开失效的 WebSocket 连接
+  try { disconnectIm() } catch (e) { /* ignore */ }
+  // 4. 明确提示并进入登录页
   uni.showToast({ title: '登录已失效，请重新登录', icon: 'none', duration: 2000 })
   uni.reLaunch({
     url: '/pages/login/index',
@@ -72,7 +86,7 @@ function handleUnauthorized() {
   })
 }
 
-export const get = (url, data) => request({ url, method: 'GET', data })
-export const post = (url, data) => request({ url, method: 'POST', data })
+export const get = (url, data, options = {}) => request({ url, method: 'GET', data, ...options })
+export const post = (url, data, options = {}) => request({ url, method: 'POST', data, ...options })
 
 export default request

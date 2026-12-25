@@ -44,6 +44,19 @@ public class AuthHandler implements IImHandler {
             return;
         }
 
+        // 已认证连接：禁止通过重复 AUTH 切换账号身份
+        if (ImChannelAttrKeys.isAuthenticated(ctx.channel())) {
+            String existingToken = ImChannelAttrKeys.getToken(ctx.channel());
+            if (existingToken != null && existingToken.equals(token)) {
+                // 同一连接、同一 Token 重复鉴权：幂等返回成功，不重复注册会话（避免误关当前连接或残留映射）
+                ImChannelAttrKeys.setLastHeartbeat(ctx.channel(), System.currentTimeMillis());
+                sendAuthResp(ctx, packet, true, null);
+                return;
+            }
+            sendAuthResp(ctx, packet, false, "连接已认证，不能切换账号");
+            return;
+        }
+
         // 统一校验：数据库登录会话有效 + 账号未删除且状态正常（不直接信任 Redis 缓存）
         Long userId = authService.resolveActiveUserId(token);
         if (userId == null) {

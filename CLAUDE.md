@@ -326,6 +326,13 @@ spring:
 6. **虚拟线程：**
    - jsj-admin 启用了 JDK 21 虚拟线程 (`spring.threads.virtual.enabled=true`)，jsj-mini 未启用
 
+7. **移动端接口鉴权约定（jsj-mini）：**
+   - 生成器产生的 `/dd/**` 通用 CRUD Controller 已全部移除（避免消费者绕过管理端操作数据），仅保留 Service / Mapper / Entity；后续业务接口须按模块重新编写并校验数据归属
+   - `LoginInterceptor` 默认拦截 `/**`，仅 `@NoLoginRequest` 标注的接口（登录、发送验证码）可匿名访问；接口返回 401 时 UniApp 会统一清理本地/Pinia 登录态、断开 IM 并跳转登录页
+   - 新增业务接口必须按 `UserContext.getUserId()` 校验数据归属（如 userId、skuId 归属），不能仅判断“已登录”
+   - Token 校验以数据库 `user_login_session` + `user.status` 为权威（`AuthService.resolveActiveUserId`），不因 Redis 命中跳过校验；停用消费者会使会话失效并清理 Redis Token
+   - WebSocket：已认证连接重复 AUTH 不允许切换账号；每条消息与推送前都会校验登录态，`ImSessionGuard` 每 30 秒清理失效连接
+
 ## Documentation
 
 详细文档位于 `doc/project-index.md`，包含：

@@ -4,8 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.ddmc.netty.protocol.ImPacket;
 import com.ddmc.netty.protocol.MsgType;
 import com.ddmc.netty.session.ImChannelAttrKeys;
+import com.ddmc.netty.session.ImSessionGuard;
 import com.ddmc.netty.session.ImSessionManager;
-import com.ddmc.service.auth.AuthService;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -37,7 +37,7 @@ public class WebSocketFrameHandler extends SimpleChannelInboundHandler<TextWebSo
     private ImSessionManager sessionManager;
 
     @Autowired
-    private AuthService authService;
+    private ImSessionGuard sessionGuard;
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, TextWebSocketFrame frame) {
@@ -70,14 +70,11 @@ public class WebSocketFrameHandler extends SimpleChannelInboundHandler<TextWebSo
         }
 
         // 已鉴权连接：每条消息校验登录会话与账号状态（禁用账号/失效会话立即断开，防止复用已有连接绕过）
-        if (msgType != MsgType.AUTH) {
-            String token = ImChannelAttrKeys.getToken(ctx.channel());
-            if (token == null || token.isBlank() || authService.resolveActiveUserId(token) == null) {
-                log.info("连接登录态已失效，关闭连接: userId={}", ImChannelAttrKeys.getUserId(ctx.channel()));
-                sendError(ctx, "账号已失效或已被禁用，请重新登录");
-                ctx.close();
-                return;
-            }
+        if (msgType != MsgType.AUTH && !sessionGuard.isSessionValid(ctx.channel())) {
+            log.info("连接登录态已失效，关闭连接: userId={}", ImChannelAttrKeys.getUserId(ctx.channel()));
+            sendError(ctx, "账号已失效或已被禁用，请重新登录");
+            sessionGuard.invalidate(ctx.channel());
+            return;
         }
 
         IImHandler handler = handlerFactory.getHandler(msgType);

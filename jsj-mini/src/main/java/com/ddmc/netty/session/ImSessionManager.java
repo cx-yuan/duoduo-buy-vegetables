@@ -20,11 +20,15 @@ public class ImSessionManager {
     private final ConcurrentHashMap<Long, Channel> onlineUsers = new ConcurrentHashMap<>();
 
     /**
-     * 添加用户会话 —— 同一用户新连接上线时，主动关闭旧连接
+     * 添加用户会话 —— 同一用户新连接上线时，主动关闭旧连接。
+     * 若传入的正是当前已注册的连接（同连接重复鉴权），则不重复关闭当前连接。
      */
     public void addSession(Long userId, Channel channel) {
+        if (userId == null || channel == null) {
+            return;
+        }
         Channel oldChannel = onlineUsers.put(userId, channel);
-        if (oldChannel != null && oldChannel.isActive()) {
+        if (oldChannel != null && oldChannel != channel && oldChannel.isActive()) {
             log.info("用户 {} 重复登录，关闭旧连接", userId);
             oldChannel.close();
         }
@@ -40,6 +44,18 @@ public class ImSessionManager {
             boolean removed = onlineUsers.remove(userId, channel);
             if (removed) {
                 log.info("用户 {} 离线，当前在线: {}", userId, onlineUsers.size());
+            }
+        }
+    }
+
+    /**
+     * 按用户ID直接移除会话映射（用于会话已失效、连接不可用时的兜底清理）
+     */
+    public void removeSession(Long userId) {
+        if (userId != null) {
+            Channel removed = onlineUsers.remove(userId);
+            if (removed != null) {
+                log.info("用户 {} 会话映射已清理，当前在线: {}", userId, onlineUsers.size());
             }
         }
     }

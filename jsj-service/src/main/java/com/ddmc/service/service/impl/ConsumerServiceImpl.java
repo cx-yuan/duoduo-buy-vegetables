@@ -155,10 +155,13 @@ public class ConsumerServiceImpl implements IConsumerService {
             return true;
         }
         // 仅更新状态字段，禁止使用前端数据覆盖整个用户实体
-        userMapper.update(null, Wrappers.<User>lambdaUpdate()
+        int statusUpdated = userMapper.update(null, Wrappers.<User>lambdaUpdate()
                 .eq(User::getId, userId)
                 .set(User::getStatus, status)
                 .set(User::getUpdateTime, LocalDateTime.now()));
+        if (statusUpdated <= 0) {
+            throw new BusinessException("账号状态更新失败，请重试");
+        }
 
         if (status == STATUS_DISABLED) {
             // 停用：使已有登录会话失效并清理对应 Token 缓存
@@ -179,11 +182,15 @@ public class ConsumerServiceImpl implements IConsumerService {
         if (activeSessions == null || activeSessions.isEmpty()) {
             return;
         }
-        userLoginSessionMapper.update(null, Wrappers.<UserLoginSession>lambdaUpdate()
+        int sessionUpdated = userLoginSessionMapper.update(null, Wrappers.<UserLoginSession>lambdaUpdate()
                 .eq(UserLoginSession::getUserId, userId)
                 .eq(UserLoginSession::getStatus, SESSION_STATUS_ACTIVE)
                 .set(UserLoginSession::getStatus, 0)
                 .set(UserLoginSession::getUpdateTime, LocalDateTime.now()));
+        if (sessionUpdated <= 0) {
+            // 会话失效失败必须抛出异常，与账号状态更新同事务整体回滚
+            throw new BusinessException("登录会话失效处理失败，请重试");
+        }
 
         List<String> keys = new ArrayList<>();
         for (UserLoginSession session : activeSessions) {

@@ -172,18 +172,25 @@ public class AuthServiceImpl implements AuthService {
         }
         // 以数据库会话为权威依据（不因 Redis 命中而跳过状态校验）
         UserLoginSession session = findActiveSession(token);
-        if (session == null || session.getExpireTime() == null
-                || !session.getExpireTime().isAfter(LocalDateTime.now())) {
-            // 会话不存在/已失效/已过期：清理残留的 Redis Token（含仅存在于 Redis 的历史旧 Token，要求重新登录）
+        if (session == null) {
+            // 会话不存在（含仅存在于 Redis 的历史旧 Token）：清理残留 Token，要求重新登录
             evictRedisToken(token);
+            return null;
+        }
+        if (session.getExpireTime() == null || !session.getExpireTime().isAfter(LocalDateTime.now())) {
+            // 会话已过期：失效会话、清理 Token 缓存并断开该用户的 WebSocket 连接
+            invalidateSession(session);
+            evictRedisToken(token);
+            imSessionSupport.disconnectUser(session.getUserId());
             return null;
         }
         User user = userMapper.selectById(session.getUserId());
         if (user == null || Integer.valueOf(1).equals(user.getIsDelete())
                 || !Integer.valueOf(USER_STATUS_NORMAL).equals(user.getStatus())) {
-            // 账号已删除或被禁用：立即失效会话并清理 Token 缓存
+            // 账号已删除或被禁用：立即失效会话、清理 Token 缓存并断开 WebSocket 连接
             invalidateSession(session);
             evictRedisToken(token);
+            imSessionSupport.disconnectUser(session.getUserId());
             return null;
         }
         return session.getUserId();
@@ -375,7 +382,17 @@ public class AuthServiceImpl implements AuthService {
         }
         session.setStatus(SESSION_STATUS_ACTIVE);
         session.setIsDelete(0);
-        loginSessionMapper.insert(session);
+        if (loginSessionMapper.insert(session) <= 0) {
+            throw new BusinessException("登录会话创建失败，请稍后重试");
+        }
+        // 成功登录时更新最后活跃时间
+        int activeUpdated = userMapper.update(null, Wrappers.<User>lambdaUpdate()
+                .eq(User::getId, userId)
+                .set(User::getLastActiveTime, now)
+                .set(User::getUpdateTime, now));
+        if (activeUpdated <= 0) {
+            throw new BusinessException("登录状态更新失败，请稍后重试");
+        }
 
         // Redis Token 与数据库会话使用相同有效期（TokenCacheKey 默认 30 天）
         authTokenSupport.storeToken(token, userId);
