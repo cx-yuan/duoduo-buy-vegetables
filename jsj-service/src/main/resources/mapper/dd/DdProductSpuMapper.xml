@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductSpuMapper">
+
+    <!-- 分类下未删除的商品数量（分类删除校验用） -->
+    <select id="countByCategoryId" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM dd_product_spu
+        WHERE category_id = #{categoryId}
+          AND is_delete = 0
+    </select>
+
+    <!-- 分类下已上架且未删除的商品数量（分类停用校验用） -->
+    <select id="countOnlineByCategoryId" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM dd_product_spu
+        WHERE category_id = #{categoryId}
+          AND is_delete = 0
+          AND publish_status = 1
+    </select>
+
+    <!-- 商品编码占用数量（包含已逻辑删除的数据，唯一索引不区分 is_delete） -->
+    <select id="countBySpuCodeIgnoreDelete" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_spu
+        WHERE spu_code = #{spuCode}
+          AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
+    </select>
+
+    <!-- 商品列表：分类名称、封面图（展示图第一张）、启用SKU价格区间 -->
+    <select id="selectProductList" resultType="com.ddmc.service.dto.product.ProductListVo">
+        SELECT s.id,
+               s.spu_code,
+               s.spu_name,
+               s.category_id,
+               c.category_name,
+               (SELECT i.image_url
+                FROM dd_product_image i
+                WHERE i.spu_id = s.id
+                  AND i.sku_id IS NULL
+                  AND i.image_type = 1
+                  AND i.is_delete = 0
+                ORDER BY i.sort_order ASC, i.id ASC
+                LIMIT 1) AS cover_image,
+               (SELECT MIN(k.sale_price_cent)
+                FROM dd_product_sku k
+                WHERE k.spu_id = s.id
+                  AND k.is_delete = 0
+                  AND k.status = 1) AS price_min_cent,
+               (SELECT MAX(k.sale_price_cent)
+                FROM dd_product_sku k
+                WHERE k.spu_id = s.id
+                  AND k.is_delete = 0
+                  AND k.status = 1) AS price_max_cent,
+               s.publish_status,
+               s.is_recommend,
+               s.create_time,
+               s.update_time
+        FROM dd_product_spu s
+        LEFT JOIN dd_product_category c ON c.id = s.category_id AND c.is_delete = 0
+        <where>
+            s.is_delete = 0
+            <if test="query.spuName != null and query.spuName != ''">
+                AND s.spu_name LIKE CONCAT('%', #{query.spuName}, '%')
+            </if>
+            <if test="query.spuCode != null and query.spuCode != ''">
+                AND s.spu_code LIKE CONCAT('%', #{query.spuCode}, '%')
+            </if>
+            <if test="query.categoryIds != null and query.categoryIds.size() > 0">
+                AND s.category_id IN
+                <foreach collection="query.categoryIds" item="cid" open="(" separator="," close=")">
+                    #{cid}
+                </foreach>
+            </if>
+            <if test="query.publishStatus != null">
+                AND s.publish_status = #{query.publishStatus}
+            </if>
+            <if test="query.isRecommend != null">
+                AND s.is_recommend = #{query.isRecommend}
+            </if>
+        </where>
+        ORDER BY s.update_time DESC, s.id DESC
+    </select>
+
+</mapper>

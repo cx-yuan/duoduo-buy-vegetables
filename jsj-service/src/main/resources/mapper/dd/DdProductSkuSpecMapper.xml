@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductSkuSpecMapper">
+
+    <!-- 物理删除某SKU的规格关联（聚合内纯关联数据，重建前彻底清理） -->
+    <delete id="deletePhysicallyBySkuId">
+        DELETE FROM dd_product_sku_spec WHERE sku_id = #{skuId}
+    </delete>
+
+    <!-- 物理删除某规格的关联 -->
+    <delete id="deletePhysicallyBySpecId">
+        DELETE FROM dd_product_sku_spec WHERE spec_id = #{specId}
+    </delete>
+
+    <!-- 物理删除某规格值的关联 -->
+    <delete id="deletePhysicallyBySpecValueId">
+        DELETE FROM dd_product_sku_spec WHERE spec_value_id = #{specValueId}
+    </delete>
+
+</mapper>

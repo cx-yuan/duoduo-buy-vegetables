@@ -1,15 +1,20 @@
 package com.ddmc.service.mapper;
 
 
+import com.ddmc.service.dto.product.ProductListQuery;
+import com.ddmc.service.dto.product.ProductListVo;
 import com.ddmc.service.model.DdProductSpu;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
 
 
 /**
  * 商品SPU表 Mapper（jsj-service）
+ *
+ * <p>自定义 SQL 见 resources/mapper/dd/DdProductSpuMapper.xml</p>
  *
  * @author 
  * @since 2026-12-25
@@ -20,13 +25,21 @@ public interface DdProductSpuMapper extends BaseMapper<DdProductSpu> {
     /**
      * 统计分类下未删除的商品数量
      */
-    @Select("SELECT COUNT(1) FROM dd_product_spu WHERE category_id = #{categoryId} AND is_delete = 0")
     long countByCategoryId(@Param("categoryId") Long categoryId);
 
     /**
      * 统计分类下已上架（publish_status = 1）的未删除商品数量
      */
-    @Select("SELECT COUNT(1) FROM dd_product_spu WHERE category_id = #{categoryId} AND is_delete = 0 AND publish_status = 1")
     long countOnlineByCategoryId(@Param("categoryId") Long categoryId);
+
+    /**
+     * 统计商品编码占用数量（包含已逻辑删除的数据，用于识别表唯一约束冲突）
+     */
+    int countBySpuCodeIgnoreDelete(@Param("spuCode") String spuCode, @Param("excludeId") Long excludeId);
+
+    /**
+     * 商品列表查询（含分类名称、封面图、启用SKU价格区间），分页由 PageHelper 在管理端控制
+     */
+    List<ProductListVo> selectProductList(@Param("query") ProductListQuery query);
 
 }

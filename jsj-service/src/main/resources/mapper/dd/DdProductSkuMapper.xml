@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductSkuMapper">
+
+    <!-- SKU编码占用数量（包含已逻辑删除的数据） -->
+    <select id="countBySkuCodeIgnoreDelete" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_sku
+        WHERE sku_code = #{skuCode}
+          AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
+    </select>
+
+    <!-- 条码占用数量（包含已逻辑删除的数据） -->
+    <select id="countByBarcodeIgnoreDelete" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_sku
+        WHERE barcode = #{barcode}
+          AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
+    </select>
+
+    <!-- SKU被业务数据引用的数量：订单明细 / 购物车 / 库存 / 商品评价 -->
+    <select id="countBusinessRefs" resultType="java.lang.Long">
+        SELECT (SELECT COUNT(1) FROM dd_order_item WHERE sku_id = #{skuId} AND is_delete = 0)
+             + (SELECT COUNT(1) FROM dd_cart_item WHERE sku_id = #{skuId} AND is_delete = 0)
+             + (SELECT COUNT(1) FROM dd_product_stock WHERE sku_id = #{skuId} AND is_delete = 0)
+             + (SELECT COUNT(1) FROM dd_product_review WHERE sku_id = #{skuId} AND is_delete = 0)
+    </select>
+
+    <!-- 物理删除SKU（仅用于无任何业务引用的SKU） -->
+    <delete id="deletePhysicallyById">
+        DELETE FROM dd_product_sku WHERE id = #{skuId}
+    </delete>
+
+</mapper>

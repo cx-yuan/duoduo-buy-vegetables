@@ -40,7 +40,7 @@ public class DdProductSpu implements Serializable {
     private String originPlace;
     private Integer storageType;
     private String storageDesc;
-    private Object detailContent;
+    private String detailContent;
     private Integer publishStatus;
     private Integer isRecommend;
     private Integer sortOrder;

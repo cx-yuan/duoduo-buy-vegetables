@@ -87,8 +87,8 @@ token:
 mybatis:
   # 搜索指定包别名
   typeAliasesPackage: com.ddmc.**.model,com.ddmc.common.core.domain
-  # 配置 mapper 的扫描，仅加载本模块 mapper（不含 jsj-service 依赖 jar）
-  mapperLocations: classpath:mapper/**/*Mapper.xml
+  # 配置 mapper 的扫描：管理端自身 mapper + jsj-service 共享 mapper XML
+  mapperLocations: classpath*:mapper/**/*Mapper.xml
   # 加载全局的配置文件
   configLocation: classpath:mybatis/mybatis-config.xml
 

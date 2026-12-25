@@ -163,6 +163,20 @@ export const dynamicRoutes = [
         meta: { title: '修改生成配置', activeMenu: '/tool/gen' }
       }
     ]
+  },
+  {
+    path: '/dd/product-edit',
+    component: Layout,
+    hidden: true,
+    permissions: ['dd:product:add', 'dd:product:edit'],
+    children: [
+      {
+        path: 'index/:id?',
+        component: () => import('@/views/dd/product/edit.vue'),
+        name: 'DdProductEdit',
+        meta: { title: '商品编辑', activeMenu: '/dd/product' }
+      }
+    ]
   }
 ]
 

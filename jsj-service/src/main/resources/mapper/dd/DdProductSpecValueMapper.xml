@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductSpecValueMapper">
+
+    <!-- 物理删除规格值（移除时释放 (spec_id, value_name) 唯一约束） -->
+    <delete id="deletePhysicallyById">
+        DELETE FROM dd_product_spec_value WHERE id = #{valueId}
+    </delete>
+
+    <!-- 物理删除某规格下的全部规格值 -->
+    <delete id="deletePhysicallyBySpecId">
+        DELETE FROM dd_product_spec_value WHERE spec_id = #{specId}
+    </delete>
+
+</mapper>

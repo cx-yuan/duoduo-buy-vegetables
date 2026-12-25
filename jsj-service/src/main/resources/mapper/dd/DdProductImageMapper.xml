@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductImageMapper">
+
+    <!-- 物理删除某SKU的图片（仅用于SKU被物理删除时的清理） -->
+    <delete id="deletePhysicallyBySkuId">
+        DELETE FROM dd_product_image WHERE sku_id = #{skuId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductCategoryMapper">
+
+    <!-- 分类编码占用数量（包含已逻辑删除的数据，唯一索引不区分 is_delete） -->
+    <select id="countByCodeIgnoreDelete" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_category
+        WHERE category_code = #{categoryCode}
+          AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
+    </select>
+
+    <!-- 同级分类名称占用数量（包含已逻辑删除的数据） -->
+    <select id="countByParentAndNameIgnoreDelete" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_category
+        WHERE parent_id = #{parentId}
+          AND category_name = #{categoryName}
+          AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
+    </select>
+
+</mapper>

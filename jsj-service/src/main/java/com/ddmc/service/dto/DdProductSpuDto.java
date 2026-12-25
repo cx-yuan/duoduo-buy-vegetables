@@ -56,7 +56,7 @@ public class DdProductSpuDto implements Serializable {
         private String storageDesc;
 
         @ApiModelProperty(value = "商品详情")
-        private Object detailContent;
+        private String detailContent;
 
         @ApiModelProperty(value = "发布状态：0草稿，1已上架，2已下架", required = true)
         private Integer publishStatus;
