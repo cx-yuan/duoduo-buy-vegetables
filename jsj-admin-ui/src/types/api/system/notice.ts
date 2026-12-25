@@ -17,7 +17,7 @@ export interface SysNotice extends BaseEntity {
   /** 公告标题 */
   noticeTitle?: string;
   /** 公告类型（1通知 2公告） */
-  noticeType?: '1' | '2';
+  noticeType?: '1' | '2' | '3';
   /** 公告内容 */
   noticeContent?: string;
   /** 状态（0正常 1停用） */

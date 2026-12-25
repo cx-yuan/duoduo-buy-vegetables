@@ -24,6 +24,7 @@ export * from "./dd/stock";
 export * from "./dd/consumer";
 export * from "./dd/leader";
 export * from "./dd/leaderApplication";
+export * from "./dd/banner";
 export * from "./dd/pickup";
 
 // monitor 模块

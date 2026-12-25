@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductReviewMapper">
+
+    <!-- 消费者端商品评价：仅未删除且展示状态为显示(status=1)，关联用户昵称（由服务层脱敏，不返回其他敏感字段） -->
+    <select id="selectMallReviews" resultType="com.ddmc.service.dto.mall.MallReviewVo">
+        SELECT r.id,
+               r.score,
+               r.content,
+               u.nickname AS reviewer_name,
+               r.create_time
+        FROM dd_product_review r
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        WHERE r.spu_id = #{spuId}
+          AND r.is_delete = 0
+          AND r.status = 1
+        ORDER BY r.create_time DESC, r.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 商品评价汇总（仅统计未删除且显示的评价） -->
+    <select id="selectReviewSummary" resultType="com.ddmc.service.dto.mall.MallReviewSummaryVo">
+        SELECT COUNT(1) AS review_count,
+               AVG(r.score) AS avg_score
+        FROM dd_product_review r
+        WHERE r.spu_id = #{spuId}
+          AND r.is_delete = 0
+          AND r.status = 1
+    </select>
+
+</mapper>

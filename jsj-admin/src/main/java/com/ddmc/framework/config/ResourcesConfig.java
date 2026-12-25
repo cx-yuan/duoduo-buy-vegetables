@@ -40,9 +40,14 @@ public class ResourcesConfig implements WebMvcConfigurer
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry)
     {
-        /** 本地文件上传路径 */
-        registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/**")
-                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/");
+        /**
+         * 本地文件上传路径：仅开放上传图片（/profile/upload/**）与头像（/profile/avatar/**）目录，
+         * 不暴露上传根目录下的其他本地文件；Spring 资源处理器同时会阻止 ../ 目录穿越。
+         */
+        registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/upload/**")
+                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/upload/");
+        registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/avatar/**")
+                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/avatar/");
 
         /** swagger配置 */
         registry.addResourceHandler("/swagger-ui/**")

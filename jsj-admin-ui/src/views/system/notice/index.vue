@@ -130,6 +130,9 @@
                      </el-select>
                   </el-form-item>
                </el-col>
+               <el-col :span="24" v-if="form.noticeType === '3'">
+                  <div class="notice-mall-tip">类型为「商城公告」且状态为「正常」时，将在消费者端商城首页与公告列表中展示；其他类型公告不会展示给消费者。</div>
+               </el-col>
                <el-col :span="24">
                   <el-form-item label="状态">
                      <el-radio-group v-model="form.status">
@@ -291,3 +294,15 @@ function handleDelete(row?: SysNotice) {
 
 getList()
 </script>
+
+<style scoped>
+.notice-mall-tip {
+  margin: -8px 0 14px 80px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+  background-color: var(--el-fill-color-light);
+  border-radius: 4px;
+}
+</style>

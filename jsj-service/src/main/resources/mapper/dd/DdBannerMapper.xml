@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdBannerMapper">
+
+    <!-- 管理端轮播图公共列：跳转目标名称与目标有效性（商品需已上架，分类需已启用；分类启用已由分类服务保证上级均启用） -->
+    <sql id="bannerAdminColumns">
+        b.id,
+        b.title,
+        b.image_url,
+        b.jump_type,
+        b.target_id,
+        b.sort_order,
+        b.status,
+        b.create_time,
+        b.update_time,
+        CASE b.jump_type
+            WHEN 1 THEN s.spu_name
+            WHEN 2 THEN c.category_name
+            ELSE NULL
+        END AS target_name,
+        CASE
+            WHEN b.jump_type = 0 THEN 1
+            WHEN b.jump_type = 1 AND s.id IS NOT NULL AND s.publish_status = 1 THEN 1
+            WHEN b.jump_type = 2 AND c.id IS NOT NULL AND c.status = 1 THEN 1
+            ELSE 0
+        END AS target_valid
+    </sql>
+
+    <!-- 管理端轮播图列表 -->
+    <select id="selectBannerList" resultType="com.ddmc.service.dto.banner.BannerListVo">
+        SELECT
+        <include refid="bannerAdminColumns"/>
+        FROM dd_banner b
+        LEFT JOIN dd_product_spu s ON b.jump_type = 1 AND s.id = b.target_id AND s.is_delete = 0
+        LEFT JOIN dd_product_category c ON b.jump_type = 2 AND c.id = b.target_id AND c.is_delete = 0
+        <where>
+            b.is_delete = 0
+            <if test="query.title != null and query.title != ''">
+                AND b.title LIKE CONCAT('%', #{query.title}, '%')
+            </if>
+            <if test="query.jumpType != null">
+                AND b.jump_type = #{query.jumpType}
+            </if>
+            <if test="query.status != null">
+                AND b.status = #{query.status}
+            </if>
+        </where>
+        ORDER BY b.sort_order ASC, b.id DESC
+    </select>
+
+    <!-- 管理端轮播图详情 -->
+    <select id="selectBannerDetail" resultType="com.ddmc.service.dto.banner.BannerListVo">
+        SELECT
+        <include refid="bannerAdminColumns"/>
+        FROM dd_banner b
+        LEFT JOIN dd_product_spu s ON b.jump_type = 1 AND s.id = b.target_id AND s.is_delete = 0
+        LEFT JOIN dd_product_category c ON b.jump_type = 2 AND c.id = b.target_id AND c.is_delete = 0
+        WHERE b.id = #{id}
+          AND b.is_delete = 0
+    </select>
+
+    <!-- 消费者端轮播图：仅未删除、已启用且跳转目标有效（0不跳转，1商品已上架，2分类已启用） -->
+    <select id="selectConsumerBanners" resultType="com.ddmc.service.dto.mall.ConsumerBannerVo">
+        SELECT b.id,
+               b.title,
+               b.image_url,
+               b.jump_type,
+               b.target_id,
+               b.sort_order,
+               CASE b.jump_type
+                   WHEN 1 THEN s.spu_name
+                   WHEN 2 THEN c.category_name
+                   ELSE NULL
+               END AS target_name
+        FROM dd_banner b
+        LEFT JOIN dd_product_spu s ON b.jump_type = 1
+                                  AND s.id = b.target_id
+                                  AND s.is_delete = 0
+                                  AND s.publish_status = 1
+        LEFT JOIN dd_product_category c ON b.jump_type = 2
+                                       AND c.id = b.target_id
+                                       AND c.is_delete = 0
+                                       AND c.status = 1
+        WHERE b.is_delete = 0
+          AND b.status = 1
+          AND (b.jump_type = 0
+               OR (b.jump_type = 1 AND s.id IS NOT NULL)
+               OR (b.jump_type = 2 AND c.id IS NOT NULL))
+        ORDER BY b.sort_order ASC, b.id ASC
+    </select>
+
+    <!-- 跳转商品选项：仅已上架且未删除商品 -->
+    <select id="selectProductTargetOptions" resultType="com.ddmc.service.dto.banner.BannerTargetOptionVo">
+        SELECT s.id,
+               s.spu_name AS name,
+               s.spu_code AS code
+        FROM dd_product_spu s
+        WHERE s.is_delete = 0
+          AND s.publish_status = 1
+        <if test="keyword != null and keyword != ''">
+            AND (s.spu_name LIKE CONCAT('%', #{keyword}, '%')
+                 OR s.spu_code LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY s.update_time DESC, s.id DESC
+        LIMIT 50
+    </select>
+
+    <!-- 跳转分类选项：仅启用且未删除分类 -->
+    <select id="selectCategoryTargetOptions" resultType="com.ddmc.service.dto.banner.BannerTargetOptionVo">
+        SELECT c.id,
+               c.category_name AS name,
+               c.category_code AS code
+        FROM dd_product_category c
+        WHERE c.is_delete = 0
+          AND c.status = 1
+        ORDER BY c.sort_order ASC, c.id ASC
+        LIMIT 200
+    </select>
+
+</mapper>

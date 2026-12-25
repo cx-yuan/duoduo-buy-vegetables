@@ -19,6 +19,7 @@ import com.ddmc.common.core.domain.AjaxResult;
 import com.ddmc.common.core.page.TableDataInfo;
 import com.ddmc.common.core.text.Convert;
 import com.ddmc.common.enums.BusinessType;
+import com.ddmc.common.utils.html.HtmlSanitizer;
 import com.ddmc.system.model.SysNotice;
 import com.ddmc.system.service.ISysNoticeReadService;
 import com.ddmc.system.service.ISysNoticeService;
@@ -69,6 +70,8 @@ public class SysNoticeController extends BaseController
     public AjaxResult add(@Validated @RequestBody SysNotice notice)
     {
         notice.setCreateBy(getUsername());
+        // 富文本内容统一净化（沿用已有 Jsoup 白名单净化方案），防止存储型 XSS
+        notice.setNoticeContent(HtmlSanitizer.cleanRichText(notice.getNoticeContent()));
         return toAjax(noticeService.insertNotice(notice));
     }
 
@@ -81,6 +84,8 @@ public class SysNoticeController extends BaseController
     public AjaxResult edit(@Validated @RequestBody SysNotice notice)
     {
         notice.setUpdateBy(getUsername());
+        // 富文本内容统一净化（沿用已有 Jsoup 白名单净化方案），防止存储型 XSS
+        notice.setNoticeContent(HtmlSanitizer.cleanRichText(notice.getNoticeContent()));
         return toAjax(noticeService.updateNotice(notice));
     }
 

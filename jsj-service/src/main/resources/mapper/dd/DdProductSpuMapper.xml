@@ -91,4 +91,101 @@
         FOR UPDATE
     </select>
 
+    <!-- 消费者端商品卡片公共列：封面图、启用SKU价格区间、销售单位与售罄状态（库存以 dd_product_stock.stock_quantity 为准） -->
+    <sql id="mallProductCardColumns">
+        s.id,
+        s.spu_name,
+        s.subtitle,
+        (SELECT i.image_url
+         FROM dd_product_image i
+         WHERE i.spu_id = s.id
+           AND i.sku_id IS NULL
+           AND i.image_type = 1
+           AND i.is_delete = 0
+         ORDER BY i.sort_order ASC, i.id ASC
+         LIMIT 1) AS cover_image,
+        (SELECT MIN(k.sale_price_cent)
+         FROM dd_product_sku k
+         WHERE k.spu_id = s.id
+           AND k.is_delete = 0
+           AND k.status = 1) AS price_min_cent,
+        (SELECT MAX(k.sale_price_cent)
+         FROM dd_product_sku k
+         WHERE k.spu_id = s.id
+           AND k.is_delete = 0
+           AND k.status = 1) AS price_max_cent,
+        (SELECT k.unit_name
+         FROM dd_product_sku k
+         WHERE k.spu_id = s.id
+           AND k.is_delete = 0
+           AND k.status = 1
+         ORDER BY k.sale_price_cent ASC, k.id ASC
+         LIMIT 1) AS unit_name,
+        CASE
+            WHEN EXISTS (SELECT 1
+                         FROM dd_product_sku k
+                         JOIN dd_product_stock st ON st.sku_id = k.id AND st.is_delete = 0
+                         WHERE k.spu_id = s.id
+                           AND k.is_delete = 0
+                           AND k.status = 1
+                           AND st.stock_quantity &gt; 0)
+                THEN 0
+            ELSE 1
+        END AS sold_out
+    </sql>
+
+    <!-- 消费者端首页推荐商品：已上架、未删除、推荐、分类有效且存在启用SKU -->
+    <select id="selectRecommendProducts" resultType="com.ddmc.service.dto.mall.MallProductCardVo">
+        SELECT
+        <include refid="mallProductCardColumns"/>
+        FROM dd_product_spu s
+        WHERE s.is_delete = 0
+          AND s.publish_status = 1
+          AND s.is_recommend = 1
+          AND EXISTS (SELECT 1
+                      FROM dd_product_sku k
+                      WHERE k.spu_id = s.id
+                        AND k.is_delete = 0
+                        AND k.status = 1)
+          AND s.category_id IN
+          <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">
+              #{cid}
+          </foreach>
+        ORDER BY s.sort_order ASC, s.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 消费者端商品分页列表：仅已上架、分类有效且存在启用SKU；确定性排序避免分页重复/遗漏 -->
+    <select id="selectMallProductPage" resultType="com.ddmc.service.dto.mall.MallProductCardVo">
+        SELECT
+        <include refid="mallProductCardColumns"/>
+        FROM dd_product_spu s
+        WHERE s.is_delete = 0
+          AND s.publish_status = 1
+          AND EXISTS (SELECT 1
+                      FROM dd_product_sku k
+                      WHERE k.spu_id = s.id
+                        AND k.is_delete = 0
+                        AND k.status = 1)
+          AND s.category_id IN
+          <foreach collection="query.categoryIds" item="cid" open="(" separator="," close=")">
+              #{cid}
+          </foreach>
+        <if test="query.keyword != null and query.keyword != ''">
+            AND (s.spu_name LIKE CONCAT('%', #{query.keyword}, '%')
+                 OR s.subtitle LIKE CONCAT('%', #{query.keyword}, '%'))
+        </if>
+        <choose>
+            <when test="query.sortType == 'priceAsc'">
+                ORDER BY price_min_cent ASC, s.id DESC
+            </when>
+            <when test="query.sortType == 'priceDesc'">
+                ORDER BY price_min_cent DESC, s.id DESC
+            </when>
+            <otherwise>
+                ORDER BY s.sort_order ASC, s.id DESC
+            </otherwise>
+        </choose>
+    </select>
+
 </mapper>
