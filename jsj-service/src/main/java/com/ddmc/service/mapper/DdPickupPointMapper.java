@@ -59,7 +59,7 @@ public interface DdPickupPointMapper extends BaseMapper<DdPickupPoint> {
     List<PickupPointListVo> selectLeaderPickupPoints(@Param("leaderId") Long leaderId);
 
     /**
-     * 消费者端可选用自提点列表（未删除、已启用且所属团长有效），支持名称/地区/地址关键词搜索
+     * 消费者端可选用自提点列表（未删除、已启用、团长启用、后台账号正常且社区团长角色有效），支持名称/地区/地址关键词搜索
      */
     List<ConsumerPickupPointVo> selectAvailablePickupPoints(@Param("keyword") String keyword, @Param("userId") Long userId);
 
@@ -69,7 +69,7 @@ public interface DdPickupPointMapper extends BaseMapper<DdPickupPoint> {
     ConsumerPickupPointVo selectConsumerPickupPoint(@Param("pickupPointId") Long pickupPointId, @Param("userId") Long userId);
 
     /**
-     * 校验自提点可用：未删除、已启用且所属团长及后台账号有效
+     * 校验自提点可用：未删除、已启用、团长启用、后台账号正常且社区团长角色有效
      */
     int countAvailableById(@Param("pickupPointId") Long pickupPointId);
 

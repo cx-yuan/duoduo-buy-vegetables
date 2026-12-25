@@ -1,5 +1,6 @@
 package com.ddmc.system.service;
 
+import com.ddmc.service.dto.leader.LeaderAccountResult;
 import com.ddmc.service.dto.leader.LeaderCreateCommand;
 import com.ddmc.service.dto.leader.LeaderStatusCommand;
 import com.ddmc.service.dto.leader.LeaderUpdateCommand;
@@ -18,6 +19,12 @@ public interface ILeaderAccountService {
      * @return 新建的后台账号ID（sys_user.user_id）
      */
     Long createLeader(LeaderCreateCommand command);
+
+    /**
+     * 新增团长并同时返回后台账号ID（sys_user.user_id）与团长档案ID（dd_leader.id），二者不可混淆
+     * （团长入驻审核通过时需用 dd_leader.id 绑定自提点与回写申请记录）
+     */
+    LeaderAccountResult createLeaderAccount(LeaderCreateCommand command);
 
     /**
      * 修改团长姓名/手机号，并同步后台账号昵称与手机号（同一事务）

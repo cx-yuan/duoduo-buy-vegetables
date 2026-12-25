@@ -67,7 +67,7 @@ public interface IPickupPointManageService {
     boolean selectPickupPoint(Long userId, Long pickupPointId);
 
     /**
-     * 校验自提点可用性（未删除、已启用且所属团长及后台账号有效），不可用时抛出业务异常；供后续订单结算复用
+     * 校验自提点可用性（未删除、已启用、团长启用、后台账号正常且社区团长角色有效），不可用时抛出业务异常；供后续订单结算复用
      */
     DdPickupPoint requireAvailablePickupPoint(Long pickupPointId);
 }

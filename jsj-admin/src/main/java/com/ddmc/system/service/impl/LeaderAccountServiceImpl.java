@@ -13,6 +13,7 @@ import com.ddmc.common.exception.ServiceException;
 import com.ddmc.common.utils.SecurityUtils;
 import com.ddmc.common.utils.StringUtils;
 import com.ddmc.framework.web.service.TokenService;
+import com.ddmc.service.dto.leader.LeaderAccountResult;
 import com.ddmc.service.dto.leader.LeaderCreateCommand;
 import com.ddmc.service.dto.leader.LeaderStatusCommand;
 import com.ddmc.service.dto.leader.LeaderUpdateCommand;
@@ -58,6 +59,13 @@ public class LeaderAccountServiceImpl implements ILeaderAccountService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long createLeader(LeaderCreateCommand command)
+    {
+        return createLeaderAccount(command).getUserId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LeaderAccountResult createLeaderAccount(LeaderCreateCommand command)
     {
         if (command == null)
         {
@@ -134,9 +142,16 @@ public class LeaderAccountServiceImpl implements ILeaderAccountService
             throw new ServiceException("团长账号创建失败，请重试");
         }
 
-        // 创建团长档案（同一事务，失败则回滚账号创建）
-        leaderManageService.createLeaderRecord(user.getUserId(), leaderName, phone, command.getOperatorId());
-        return user.getUserId();
+        // 创建团长档案（同一事务，失败则回滚账号创建）；注意返回的是 dd_leader.id，不是 sys_user.user_id
+        Long leaderId = leaderManageService.createLeaderRecord(user.getUserId(), leaderName, phone, command.getOperatorId());
+        if (leaderId == null)
+        {
+            throw new ServiceException("团长档案创建失败，请重试");
+        }
+        LeaderAccountResult result = new LeaderAccountResult();
+        result.setUserId(user.getUserId());
+        result.setLeaderId(leaderId);
+        return result;
     }
 
     @Override

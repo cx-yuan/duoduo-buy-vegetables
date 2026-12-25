@@ -295,8 +295,9 @@ public class SysUserController extends BaseController
         {
             return "社区团长姓名请通过「团长管理」维护";
         }
-        if (StringUtils.isNotEmpty(user.getPhonenumber())
-                && !StringUtils.equals(user.getPhonenumber(), existing.getPhonenumber()))
+        // 手机号：只要请求携带了该字段（含空字符串）且与当前值不同即拒绝，防止通过空字符串清除团长手机号
+        // （updateUser 的 XML 仅判断 phonenumber != null，空字符串会被写入数据库）
+        if (user.getPhonenumber() != null && !StringUtils.equals(user.getPhonenumber(), existing.getPhonenumber()))
         {
             return "社区团长手机号请通过「团长管理」维护";
         }

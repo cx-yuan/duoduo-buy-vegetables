@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdLeaderApplicationMapper">
+
+    <!-- 加行锁读取申请记录 -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdLeaderApplication">
+        SELECT *
+        FROM dd_leader_application
+        WHERE id = #{id}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 平台管理员：入驻申请列表（支持申请人、手机号、自提点名称、审核状态、申请时间范围筛选） -->
+    <select id="selectApplicationList" resultType="com.ddmc.service.dto.leaderapply.LeaderApplicationListVo">
+        SELECT a.id,
+               a.user_id,
+               a.applicant_name,
+               a.phone,
+               a.point_name,
+               a.province,
+               a.city,
+               a.district,
+               a.address,
+               a.apply_remark,
+               a.audit_status,
+               a.audit_time,
+               a.audit_remark,
+               a.create_time,
+               a.update_time
+        FROM dd_leader_application a
+        <where>
+            a.is_delete = 0
+            <if test="query.applicantName != null and query.applicantName != ''">
+                AND a.applicant_name LIKE CONCAT('%', #{query.applicantName}, '%')
+            </if>
+            <if test="query.phone != null and query.phone != ''">
+                AND a.phone LIKE CONCAT('%', #{query.phone}, '%')
+            </if>
+            <if test="query.pointName != null and query.pointName != ''">
+                AND a.point_name LIKE CONCAT('%', #{query.pointName}, '%')
+            </if>
+            <if test="query.auditStatus != null">
+                AND a.audit_status = #{query.auditStatus}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND a.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND a.create_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY a.create_time DESC, a.id DESC
+    </select>
+
+    <!-- 平台管理员：申请详情（关联审核人登录账号；消费者/团长/自提点信息由服务层补充） -->
+    <select id="selectApplicationDetail" resultType="com.ddmc.service.dto.leaderapply.LeaderApplicationDetailVo">
+        SELECT a.id,
+               a.user_id,
+               a.applicant_name,
+               a.phone,
+               a.point_name,
+               a.province,
+               a.city,
+               a.district,
+               a.address,
+               a.apply_remark,
+               a.audit_status,
+               a.audit_by,
+               au.user_name AS audit_by_name,
+               a.audit_time,
+               a.audit_remark,
+               a.leader_id,
+               a.pickup_point_id,
+               a.create_time,
+               a.update_time
+        FROM dd_leader_application a
+        LEFT JOIN sys_user au ON au.user_id = a.audit_by AND au.del_flag = '0'
+        WHERE a.id = #{id}
+          AND a.is_delete = 0
+    </select>
+
+    <!-- 查询阻断重复申请的记录状态（待审核 0 / 已通过 1），加锁当前读，按申请时间取最新一条 -->
+    <select id="selectBlockingStatus" resultType="java.lang.Integer">
+        SELECT audit_status
+        FROM dd_leader_application
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+          AND audit_status IN (0, 1)
+        ORDER BY create_time DESC, id DESC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <!-- 查询用户已审核通过的其他申请（加锁当前读，排除当前申请） -->
+    <select id="selectApprovedIdForUpdate" resultType="java.lang.Long">
+        SELECT id
+        FROM dd_leader_application
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+          AND audit_status = 1
+          AND id &lt;&gt; #{excludeId}
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <!-- 消费者端申请记录公共列（关联审核通过后的团长、后台登录账号与自提点） -->
+    <sql id="myApplicationColumns">
+        a.id,
+        a.applicant_name,
+        a.phone,
+        a.point_name,
+        a.province,
+        a.city,
+        a.district,
+        a.address,
+        CONCAT(IFNULL(a.province, ''), IFNULL(a.city, ''), IFNULL(a.district, ''), IFNULL(a.address, '')) AS full_address,
+        a.apply_remark,
+        a.audit_status,
+        a.create_time,
+        a.audit_time,
+        a.audit_remark,
+        a.leader_id,
+        l.leader_name AS approved_leader_name,
+        lu.user_name AS approved_leader_user_name,
+        a.pickup_point_id,
+        p.point_code AS approved_point_code,
+        p.point_name AS approved_point_name,
+        p.province AS approved_point_province,
+        p.city AS approved_point_city,
+        p.district AS approved_point_district,
+        p.address AS approved_point_address,
+        CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS approved_point_full_address,
+        p.contact_name AS approved_contact_name,
+        p.contact_phone AS approved_contact_phone,
+        p.business_hours AS approved_business_hours,
+        p.status AS approved_point_status
+    </sql>
+
+    <!-- 消费者端：本人历次申请记录（按申请时间倒序，保留历史审核记录） -->
+    <select id="selectMyApplications" resultType="com.ddmc.service.dto.leaderapply.MyLeaderApplicationVo">
+        SELECT
+        <include refid="myApplicationColumns"/>
+        FROM dd_leader_application a
+        LEFT JOIN dd_leader l ON l.id = a.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user lu ON lu.user_id = l.user_id AND lu.del_flag = '0'
+        LEFT JOIN dd_pickup_point p ON p.id = a.pickup_point_id AND p.is_delete = 0
+        WHERE a.user_id = #{userId}
+          AND a.is_delete = 0
+        ORDER BY a.create_time DESC, a.id DESC
+    </select>
+
+    <!-- 消费者端：本人指定申请详情（同时按 user_id 校验归属，禁止查询他人申请） -->
+    <select id="selectMyApplicationDetail" resultType="com.ddmc.service.dto.leaderapply.MyLeaderApplicationVo">
+        SELECT
+        <include refid="myApplicationColumns"/>
+        FROM dd_leader_application a
+        LEFT JOIN dd_leader l ON l.id = a.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user lu ON lu.user_id = l.user_id AND lu.del_flag = '0'
+        LEFT JOIN dd_pickup_point p ON p.id = a.pickup_point_id AND p.is_delete = 0
+        WHERE a.user_id = #{userId}
+          AND a.id = #{id}
+          AND a.is_delete = 0
+    </select>
+
+</mapper>

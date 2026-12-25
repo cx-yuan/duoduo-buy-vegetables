@@ -112,7 +112,18 @@
         ORDER BY p.id DESC
     </select>
 
-    <!-- 消费者端可选自提点（未删除、已启用且所属团长及后台账号有效） -->
+    <!-- 自提点可用性统一条件之一：所属团长的后台账号拥有有效社区团长角色（要求已关联 dd_leader 别名 l） -->
+    <sql id="leaderRoleValid">
+        EXISTS (SELECT 1
+                FROM sys_user_role ur
+                JOIN sys_role r ON r.role_id = ur.role_id
+                              AND r.del_flag = '0'
+                              AND r.status = '0'
+                WHERE ur.user_id = l.user_id
+                  AND r.role_key = 'community_leader')
+    </sql>
+
+    <!-- 消费者端可选自提点（未删除、已启用、团长启用、后台账号正常且社区团长角色有效） -->
     <select id="selectAvailablePickupPoints" resultType="com.ddmc.service.dto.pickup.ConsumerPickupPointVo">
         SELECT p.id AS pickup_point_id,
                p.point_name,
@@ -137,6 +148,7 @@
         JOIN sys_user u ON u.user_id = l.user_id AND u.del_flag = '0' AND u.status = '0'
         WHERE p.is_delete = 0
           AND p.status = 1
+          AND <include refid="leaderRoleValid"/>
         <if test="keyword != null and keyword != ''">
             AND (p.point_name LIKE CONCAT('%', #{keyword}, '%')
                  OR p.province LIKE CONCAT('%', #{keyword}, '%')
@@ -147,7 +159,7 @@
         ORDER BY p.id DESC
     </select>
 
-    <!-- 消费者当前已选自提点（停用后仍返回并标记不可用，提示重新选择） -->
+    <!-- 消费者当前已选自提点（停用/失效后仍返回并标记不可用，提示重新选择） -->
     <select id="selectConsumerPickupPoint" resultType="com.ddmc.service.dto.pickup.ConsumerPickupPointVo">
         SELECT p.id AS pickup_point_id,
                p.point_name,
@@ -163,6 +175,7 @@
                CASE WHEN p.status = 1
                          AND l.id IS NOT NULL AND l.is_delete = 0 AND l.status = 1
                          AND u.user_id IS NOT NULL AND u.del_flag = '0' AND u.status = '0'
+                         AND <include refid="leaderRoleValid"/>
                     THEN 1 ELSE 0 END AS available,
                1 AS selected
         FROM dd_pickup_point p
@@ -172,7 +185,7 @@
           AND p.is_delete = 0
     </select>
 
-    <!-- 校验自提点可用（未删除、已启用、团长及后台账号有效） -->
+    <!-- 校验自提点可用（未删除、已启用、团长启用、后台账号正常且社区团长角色有效） -->
     <select id="countAvailableById" resultType="java.lang.Integer">
         SELECT COUNT(1)
         FROM dd_pickup_point p
@@ -181,6 +194,7 @@
         WHERE p.id = #{pickupPointId}
           AND p.is_delete = 0
           AND p.status = 1
+          AND <include refid="leaderRoleValid"/>
     </select>
 
 </mapper>

@@ -2,7 +2,10 @@
   "pages": [
     { "path": "pages/index/index", "style": { "navigationBarTitleText": "首页" } },
     { "path": "pages/login/index", "style": { "navigationBarTitleText": "登录" } },
-    { "path": "pages/pickup/index", "style": { "navigationBarTitleText": "选择自提点" } }
+    { "path": "pages/pickup/index", "style": { "navigationBarTitleText": "选择自提点" } },
+    { "path": "pages/leader-apply/index", "style": { "navigationBarTitleText": "团长入驻" } },
+    { "path": "pages/leader-apply/form", "style": { "navigationBarTitleText": "申请成为团长" } },
+    { "path": "pages/leader-apply/detail", "style": { "navigationBarTitleText": "申请详情" } }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

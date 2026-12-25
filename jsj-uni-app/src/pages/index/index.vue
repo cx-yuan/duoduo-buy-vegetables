@@ -17,6 +17,15 @@
       <text class="pickup-switch">{{ currentPickup ? '切换' : '选择' }}</text>
     </view>
 
+    <!-- 申请成为团长入口 -->
+    <view class="leader-entry" v-if="userStore.isLoggedIn" @click="goLeaderApply">
+      <view class="leader-entry-info">
+        <text class="leader-entry-title">申请成为团长</text>
+        <text class="leader-entry-desc">开设社区自提点，平台审核通过后即可使用团长后台</text>
+      </view>
+      <text class="leader-entry-arrow">›</text>
+    </view>
+
     <view class="content">
       <text class="placeholder">业务页面由 Generator 生成</text>
     </view>
@@ -50,6 +59,10 @@ const loadCurrentPickup = async () => {
 
 const goPickup = () => {
   uni.navigateTo({ url: '/pages/pickup/index' })
+}
+
+const goLeaderApply = () => {
+  uni.navigateTo({ url: '/pages/leader-apply/index' })
 }
 
 const goLogin = () => {
@@ -140,6 +153,40 @@ onShow(() => {
   background-color: #22a05a;
   padding: 12rpx 28rpx;
   border-radius: 32rpx;
+}
+.leader-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 24rpx;
+}
+.leader-entry-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.leader-entry-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1f2d24;
+  margin-bottom: 6rpx;
+}
+.leader-entry-desc {
+  font-size: 24rpx;
+  color: #6b7a70;
+  line-height: 1.5;
+}
+.leader-entry-arrow {
+  flex-shrink: 0;
+  margin-left: 20rpx;
+  font-size: 40rpx;
+  color: #b8c5bc;
+  line-height: 1;
 }
 .content {
   padding: 80rpx 0;
