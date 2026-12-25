@@ -239,6 +239,8 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>com.szmirren.Main</mainClass>
+                    <!-- 使用当前运行 Maven 的 JDK 启动 JavaFX，避免系统 PATH 中的低版本 java 导致 UnsupportedClassVersionError -->
+                    <executable>${java.home}/bin/java</executable>
                     <options>
                         <option>--add-modules</option>
                         <option>javafx.base,javafx.graphics,javafx.controls,javafx.fxml</option>
