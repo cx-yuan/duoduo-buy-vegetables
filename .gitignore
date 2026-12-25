@@ -271,3 +271,16 @@ $RECYCLE.BIN/
 *.pid
 *.seed
 *.pid.lock
+
+
+# ============================================================
+# 21. AI Assistant / Local Tooling
+# ============================================================
+
+# WorkBuddy / AI 工作区内部数据（会话记忆等），不属于项目源码
+.workbuddy-ai/
+**/.workbuddy-ai/
+
+# 微信开发者工具误在 uni-app 源码根目录生成的配置（真正产物在 dist/ 下，已被忽略）
+jsj-uni-app/project.config.json
+

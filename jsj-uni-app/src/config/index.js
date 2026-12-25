@@ -1,6 +1,6 @@
 const ENV = {
   development: {
-    baseUrl: 'http://localhost:8081',
+    baseUrl: 'http://localhost:8881',
     wsUrl: 'ws://localhost:9001/ws',
     appVersion: '1.0.0-dev'
   },

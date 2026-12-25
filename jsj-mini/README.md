@@ -29,7 +29,7 @@ mvn spring-boot:run
 
 | 环境变量 | 含义 | 默认 |
 |---|---|---|
-| （见 `jsj-service` 的 `application-common.yml`） | 数据库连接 | 192.168.31.48 / pupu / root / 123456 |
+| （见 `jsj-service` 的 `application-common.yml`） | 数据库连接 | 192.168.31.48 / ddmc / root / 123456 |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis | 192.168.31.48 / 6379 / 空 |
 | `WX_APP_ID` / `WX_APP_SECRET` | 微信小程序 | 占位符 |
 | `IM_ALLOWED_ORIGINS` | WebSocket 允许的 Origin（逗号分隔） | 空=不校验 |

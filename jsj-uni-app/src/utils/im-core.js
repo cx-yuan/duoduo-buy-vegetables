@@ -397,3 +397,6 @@ if (typeof exports !== 'undefined') {
   exports.State = State
   exports.createImClient = createImClient
 }
+
+// ES Module 导出（Vite / Rollup 构建时使用）
+export { MsgType, State, createImClient }

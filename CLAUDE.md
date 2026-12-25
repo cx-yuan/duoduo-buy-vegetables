@@ -180,7 +180,7 @@ mvn javafx:run                 # 启动 GUI
 ```yaml
 spring:
   datasource:
-    url: jdbc:mysql://192.168.31.48:3306/pupu?...
+    url: jdbc:mysql://192.168.31.48:3306/ddmc?...
     username: root
     password: 123456
   data:

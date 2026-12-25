@@ -1,9 +1,9 @@
 -- ========================================
 -- 后台管理系统 - 全量表结构
--- 目标库：ry-vue（默认；也可通过 DB_NAME 环境变量改名）
+-- 目标库：ddmc（默认；也可通过 DB_NAME 环境变量改名）
 -- ========================================
-CREATE DATABASE IF NOT EXISTS `ry-vue` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `ry-vue`;
+CREATE DATABASE IF NOT EXISTS `ddmc` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `ddmc`;
 
 -- ----------------------------
 -- 1、部门表
