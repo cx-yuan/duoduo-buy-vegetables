@@ -1,6 +1,6 @@
 <template>
   <div class="app-container dd-pickup-page">
-    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="80px">
+    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="96px">
       <el-form-item label="自提点名称" prop="pointName">
         <el-input v-model="queryParams.pointName" placeholder="请输入自提点名称" clearable style="width: 170px" @keyup.enter="handleQuery" />
       </el-form-item>

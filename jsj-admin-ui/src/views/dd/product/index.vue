@@ -1,6 +1,6 @@
 <template>
   <div class="app-container dd-product-page">
-    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="80px">
+    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="96px">
       <el-form-item label="商品名称" prop="spuName">
         <el-input
           v-model="queryParams.spuName"
