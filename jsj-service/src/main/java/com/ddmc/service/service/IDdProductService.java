@@ -20,6 +20,11 @@ public interface IDdProductService {
     void prepareQuery(ProductListQuery query);
 
     /**
+     * 解析所选分类及其所有下级分类ID（供商品、库存等列表查询复用；内部执行分类查询，必须在开启分页前调用）
+     */
+    List<Long> resolveCategoryIds(Long categoryId);
+
+    /**
      * 查询商品列表（仅执行商品列表 SQL，分页由调用方在 prepareQuery 之后开启）
      */
     List<ProductListVo> selectProductList(ProductListQuery query);

@@ -154,7 +154,13 @@
           </el-table-column>
           <el-table-column label="销售单位" width="100">
             <template #default="scope">
-              <el-input v-model="scope.row.unitName" size="small" maxlength="16" placeholder="如 份/盒" />
+              <el-input
+                v-model="scope.row.unitName"
+                size="small"
+                maxlength="16"
+                placeholder="如 份/盒"
+                :disabled="scope.row.referenced === true"
+              />
             </template>
           </el-table-column>
           <el-table-column label="售价(元)" width="130">
@@ -192,6 +198,7 @@
                 :precision="0"
                 controls-position="right"
                 style="width: 100%"
+                :disabled="scope.row.referenced === true"
               />
             </template>
           </el-table-column>
@@ -222,7 +229,7 @@
         </el-table>
         <div class="tip">
           修改规格或规格值时会按规格组合重建SKU行：规格组合未变化的SKU保留原ID与配置，新增组合生成新SKU；
-          已被业务引用的SKU仅允许停用与修改普通信息，不能删除或变更规格组合
+          已被业务引用的SKU仅允许停用与修改价格等普通信息，不能删除、变更规格组合或修改销售单位与净重
         </div>
 
         <!-- 历史SKU（规格组合已不在当前规格中，只读展示） -->

@@ -20,6 +20,7 @@ export * from "./system/notice";
 // dd 业务模块
 export * from "./dd/category";
 export * from "./dd/product";
+export * from "./dd/stock";
 
 // monitor 模块
 export * from "./monitor/cache";

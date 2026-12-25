@@ -42,4 +42,9 @@ public interface DdProductSpuMapper extends BaseMapper<DdProductSpu> {
      */
     List<ProductListVo> selectProductList(@Param("query") ProductListQuery query);
 
+    /**
+     * 加行锁读取商品（SELECT ... FOR UPDATE），商品编辑与库存变动统一先锁定商品行，避免并发修改/删除SKU与创建库存记录
+     */
+    DdProductSpu lockById(@Param("id") Long id);
+
 }

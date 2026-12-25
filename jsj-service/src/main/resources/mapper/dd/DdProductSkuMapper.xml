@@ -18,11 +18,12 @@
           AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
     </select>
 
-    <!-- SKU被业务数据引用的数量：订单明细 / 购物车 / 库存 / 商品评价 -->
+    <!-- SKU被业务数据引用的数量：订单明细 / 购物车 / 库存 / 库存流水 / 商品评价 -->
     <select id="countBusinessRefs" resultType="java.lang.Long">
         SELECT (SELECT COUNT(1) FROM dd_order_item WHERE sku_id = #{skuId} AND is_delete = 0)
              + (SELECT COUNT(1) FROM dd_cart_item WHERE sku_id = #{skuId} AND is_delete = 0)
              + (SELECT COUNT(1) FROM dd_product_stock WHERE sku_id = #{skuId} AND is_delete = 0)
+             + (SELECT COUNT(1) FROM dd_product_stock_log WHERE sku_id = #{skuId} AND is_delete = 0)
              + (SELECT COUNT(1) FROM dd_product_review WHERE sku_id = #{skuId} AND is_delete = 0)
     </select>
 
@@ -30,5 +31,14 @@
     <delete id="deletePhysicallyById">
         DELETE FROM dd_product_sku WHERE id = #{skuId}
     </delete>
+
+    <!-- 加行锁读取SKU（库存变动/商品编辑统一先锁商品行，再锁SKU行） -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdProductSku">
+        SELECT *
+        FROM dd_product_sku
+        WHERE id = #{skuId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
 
 </mapper>

@@ -139,7 +139,12 @@ public class DdProductServiceImpl implements IDdProductService {
         }
         // categoryIds 只由服务层按分类树计算，忽略前端直接传入的值
         query.setCategoryIds(query.getCategoryId() == null
-                ? null : collectCategoryIds(query.getCategoryId()));
+                ? null : resolveCategoryIds(query.getCategoryId()));
+    }
+
+    @Override
+    public List<Long> resolveCategoryIds(Long categoryId) {
+        return collectCategoryIds(categoryId);
     }
 
     @Override
@@ -294,7 +299,9 @@ public class DdProductServiceImpl implements IDdProductService {
         boolean creating = command.getId() == null;
         DdProductSpu existing = null;
         if (!creating) {
-            existing = ddProductSpuService.getById(command.getId());
+            // 先锁定商品行（SELECT ... FOR UPDATE）：与库存初始化/库存变动使用同一把锁，
+            // 锁后再读取SKU与引用关系，避免使用过期快照；同时防止并发删除/修改SKU与创建库存记录
+            existing = ddProductSpuMapper.lockById(command.getId());
             if (existing == null) {
                 throw new BusinessException("商品不存在或已删除");
             }
@@ -1034,6 +1041,16 @@ public class DdProductServiceImpl implements IDdProductService {
                 }
                 if (!existingMap.containsKey(item.getId())) {
                     throw new BusinessException("SKU不存在或不属于当前商品：" + skuCode);
+                }
+                // 已被业务数据引用的SKU：禁止修改销售单位、净重等会改变实际销售规格含义的字段
+                if (ctx.referencedSkuIds.contains(item.getId())) {
+                    DdProductSku old = existingMap.get(item.getId());
+                    if (!Objects.equals(normalizeText(old.getUnitName()), normalizeText(item.getUnitName()))) {
+                        throw new BusinessException("SKU「" + skuCode + "」已被业务数据引用，不允许修改销售单位，如需变更请新增SKU");
+                    }
+                    if (!Objects.equals(old.getNetWeightG(), item.getNetWeightG())) {
+                        throw new BusinessException("SKU「" + skuCode + "」已被业务数据引用，不允许修改净重，如需变更请新增SKU");
+                    }
                 }
             }
             List<Long> valueIds = new ArrayList<>();

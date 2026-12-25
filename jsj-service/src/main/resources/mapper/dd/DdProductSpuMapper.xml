@@ -82,4 +82,13 @@
         ORDER BY s.update_time DESC, s.id DESC
     </select>
 
+    <!-- 加行锁读取商品（商品编辑与库存变动统一先锁定商品行） -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdProductSpu">
+        SELECT *
+        FROM dd_product_spu
+        WHERE id = #{id}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
 </mapper>

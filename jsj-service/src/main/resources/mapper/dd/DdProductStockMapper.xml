@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductStockMapper">
+
+    <!-- 加行锁读取SKU对应的库存记录（库存变动统一先锁商品行，再锁SKU行，最后锁库存行） -->
+    <select id="lockBySkuId" resultType="com.ddmc.service.model.DdProductStock">
+        SELECT *
+        FROM dd_product_stock
+        WHERE sku_id = #{skuId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 库存列表：以SKU为主，左关联库存记录，未初始化库存的SKU同样返回 -->
+    <select id="selectStockList" resultType="com.ddmc.service.dto.stock.StockListVo">
+        SELECT k.id AS sku_id,
+               k.spu_id,
+               s.spu_name,
+               s.category_id,
+               c.category_name,
+               k.sku_code,
+               k.sku_name,
+               k.unit_name,
+               k.status AS sku_status,
+               st.id AS id,
+               st.stock_quantity,
+               st.warning_quantity,
+               st.update_time,
+               (SELECT i.image_url
+                FROM dd_product_image i
+                WHERE i.spu_id = s.id
+                  AND i.sku_id IS NULL
+                  AND i.image_type = 1
+                  AND i.is_delete = 0
+                ORDER BY i.sort_order ASC, i.id ASC
+                LIMIT 1) AS cover_image,
+               COALESCE((SELECT GROUP_CONCAT(v.value_name
+                                             ORDER BY sp.sort_order ASC, sp.id ASC, v.sort_order ASC, v.id ASC
+                                             SEPARATOR ' / ')
+                         FROM dd_product_sku_spec ks
+                         JOIN dd_product_spec sp ON sp.id = ks.spec_id AND sp.is_delete = 0
+                         JOIN dd_product_spec_value v ON v.id = ks.spec_value_id AND v.is_delete = 0
+                         WHERE ks.sku_id = k.id
+                           AND ks.is_delete = 0), '默认') AS spec_text,
+               CASE
+                   WHEN st.id IS NULL THEN 0
+                   WHEN st.stock_quantity = 0 THEN 1
+                   WHEN st.stock_quantity &lt;= st.warning_quantity THEN 2
+                   ELSE 3
+               END AS stock_status
+        FROM dd_product_sku k
+        JOIN dd_product_spu s ON s.id = k.spu_id AND s.is_delete = 0
+        LEFT JOIN dd_product_category c ON c.id = s.category_id AND c.is_delete = 0
+        LEFT JOIN dd_product_stock st ON st.sku_id = k.id AND st.is_delete = 0
+        <where>
+            k.is_delete = 0
+            <if test="query.spuName != null and query.spuName != ''">
+                AND s.spu_name LIKE CONCAT('%', #{query.spuName}, '%')
+            </if>
+            <if test="query.categoryIds != null and query.categoryIds.size() > 0">
+                AND s.category_id IN
+                <foreach collection="query.categoryIds" item="cid" open="(" separator="," close=")">
+                    #{cid}
+                </foreach>
+            </if>
+            <if test="query.skuKeyword != null and query.skuKeyword != ''">
+                AND (k.sku_code LIKE CONCAT('%', #{query.skuKeyword}, '%')
+                     OR k.sku_name LIKE CONCAT('%', #{query.skuKeyword}, '%'))
+            </if>
+            <if test="query.skuStatus != null">
+                AND k.status = #{query.skuStatus}
+            </if>
+            <if test="query.stockStatus != null">
+                <choose>
+                    <when test="query.stockStatus == 0">
+                        AND st.id IS NULL
+                    </when>
+                    <when test="query.stockStatus == 1">
+                        AND st.id IS NOT NULL AND st.stock_quantity = 0
+                    </when>
+                    <when test="query.stockStatus == 2">
+                        AND st.id IS NOT NULL AND st.stock_quantity &gt; 0
+                        AND st.stock_quantity &lt;= st.warning_quantity
+                    </when>
+                    <when test="query.stockStatus == 3">
+                        AND st.id IS NOT NULL AND st.stock_quantity &gt; st.warning_quantity
+                    </when>
+                </choose>
+            </if>
+        </where>
+        ORDER BY s.id DESC, k.sort_order ASC, k.id ASC
+    </select>
+
+</mapper>

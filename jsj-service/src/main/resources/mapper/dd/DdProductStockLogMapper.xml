@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductStockLogMapper">
+
+    <!-- 库存流水列表（只读）：变动前库存 / 变动数量 / 变动后库存 成对展示 -->
+    <select id="selectStockLogList" resultType="com.ddmc.service.dto.stock.StockLogListVo">
+        SELECT l.id,
+               l.sku_id,
+               l.order_id,
+               l.change_type,
+               l.change_quantity,
+               l.before_quantity,
+               l.after_quantity,
+               l.remark,
+               l.create_by,
+               l.create_time,
+               s.spu_name,
+               k.sku_code,
+               k.sku_name,
+               o.order_no,
+               COALESCE(u.nick_name, u.user_name) AS operator_name,
+               COALESCE((SELECT GROUP_CONCAT(v.value_name
+                                             ORDER BY sp.sort_order ASC, sp.id ASC, v.sort_order ASC, v.id ASC
+                                             SEPARATOR ' / ')
+                         FROM dd_product_sku_spec ks
+                         JOIN dd_product_spec sp ON sp.id = ks.spec_id AND sp.is_delete = 0
+                         JOIN dd_product_spec_value v ON v.id = ks.spec_value_id AND v.is_delete = 0
+                         WHERE ks.sku_id = l.sku_id
+                           AND ks.is_delete = 0), '默认') AS spec_text
+        FROM dd_product_stock_log l
+        LEFT JOIN dd_product_sku k ON k.id = l.sku_id
+        LEFT JOIN dd_product_spu s ON s.id = k.spu_id
+        LEFT JOIN dd_order o ON o.id = l.order_id AND o.is_delete = 0
+        LEFT JOIN sys_user u ON u.user_id = l.create_by
+        <where>
+            l.is_delete = 0
+            <if test="query.skuId != null">
+                AND l.sku_id = #{query.skuId}
+            </if>
+            <if test="query.spuName != null and query.spuName != ''">
+                AND s.spu_name LIKE CONCAT('%', #{query.spuName}, '%')
+            </if>
+            <if test="query.skuKeyword != null and query.skuKeyword != ''">
+                AND (k.sku_code LIKE CONCAT('%', #{query.skuKeyword}, '%')
+                     OR k.sku_name LIKE CONCAT('%', #{query.skuKeyword}, '%'))
+            </if>
+            <if test="query.changeType != null">
+                AND l.change_type = #{query.changeType}
+            </if>
+            <if test="query.orderKeyword != null and query.orderKeyword != ''">
+                AND (o.order_no LIKE CONCAT('%', #{query.orderKeyword}, '%')
+                     OR CAST(l.order_id AS CHAR) = #{query.orderKeyword})
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND l.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND l.create_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY l.create_time DESC, l.id DESC
+    </select>
+
+</mapper>
