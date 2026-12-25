@@ -1,6 +1,10 @@
 package com.ddmc.web.controller.system;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.ArrayUtils;
@@ -27,6 +31,7 @@ import com.ddmc.common.enums.BusinessType;
 import com.ddmc.common.utils.SecurityUtils;
 import com.ddmc.common.utils.StringUtils;
 import com.ddmc.common.utils.poi.ExcelUtil;
+import com.ddmc.system.service.ILeaderAccountService;
 import com.ddmc.system.service.ISysDeptService;
 import com.ddmc.system.service.ISysPostService;
 import com.ddmc.system.service.ISysRoleService;
@@ -52,6 +57,9 @@ public class SysUserController extends BaseController
 
     @Autowired
     private ISysPostService postService;
+
+    @Autowired
+    private ILeaderAccountService leaderAccountService;
 
     /**
      * 获取用户列表
@@ -155,6 +163,15 @@ public class SysUserController extends BaseController
         userService.checkUserDataScope(user.getUserId());
         deptService.checkDeptDataScope(user.getDeptId());
         roleService.checkRoleDataScope(user.getRoleIds());
+        // 社区团长账号的姓名/手机号/状态/角色统一由「团长管理」维护，防止通用用户管理绕过限制
+        if (leaderAccountService.isLeaderAccount(user.getUserId()))
+        {
+            String leaderError = leaderAccountEditError(user);
+            if (StringUtils.isNotEmpty(leaderError))
+            {
+                return error(leaderError);
+            }
+        }
         if (!userService.checkUserNameUnique(user))
         {
             return error("修改用户'" + user.getUserName() + "'失败，登录账号已存在");
@@ -182,6 +199,13 @@ public class SysUserController extends BaseController
         if (ArrayUtils.contains(userIds, getUserId()))
         {
             return error("当前用户不能删除");
+        }
+        for (Long userId : userIds)
+        {
+            if (leaderAccountService.isLeaderAccount(userId))
+            {
+                return error("社区团长账号不允许通过用户管理删除");
+            }
         }
         return toAjax(userService.deleteUserByIds(userIds));
     }
@@ -211,6 +235,10 @@ public class SysUserController extends BaseController
     {
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
+        if (leaderAccountService.isLeaderAccount(user.getUserId()))
+        {
+            return error("该账号为社区团长账号，请通过「团长管理」启停账号");
+        }
         user.setUpdateBy(getUsername());
         return toAjax(userService.updateUserStatus(user));
     }
@@ -240,8 +268,50 @@ public class SysUserController extends BaseController
     {
         userService.checkUserDataScope(userId);
         roleService.checkRoleDataScope(roleIds);
+        if (leaderAccountService.isLeaderAccount(userId))
+        {
+            return error("社区团长角色由「团长管理」维护，不允许通过用户管理调整");
+        }
         userService.insertUserAuth(userId, roleIds);
         return success();
+    }
+
+    /**
+     * 社区团长账号在通用用户管理中仅允许修改与团长无关的资料，
+     * 姓名、手机号、状态、角色需通过「团长管理」维护，避免账号与团长档案不一致或绕过启停校验
+     */
+    private String leaderAccountEditError(SysUser user)
+    {
+        SysUser existing = userService.selectUserById(user.getUserId());
+        if (existing == null)
+        {
+            return null;
+        }
+        if (StringUtils.isNotEmpty(user.getStatus()) && !StringUtils.equals(user.getStatus(), existing.getStatus()))
+        {
+            return "社区团长账号状态请通过「团长管理」启停";
+        }
+        if (StringUtils.isNotEmpty(user.getNickName()) && !StringUtils.equals(user.getNickName(), existing.getNickName()))
+        {
+            return "社区团长姓名请通过「团长管理」维护";
+        }
+        if (StringUtils.isNotEmpty(user.getPhonenumber())
+                && !StringUtils.equals(user.getPhonenumber(), existing.getPhonenumber()))
+        {
+            return "社区团长手机号请通过「团长管理」维护";
+        }
+        Long[] roleIds = user.getRoleIds();
+        if (roleIds != null)
+        {
+            List<Long> current = roleService.selectRoleListByUserId(user.getUserId());
+            Set<Long> reqSet = new HashSet<>(Arrays.asList(roleIds));
+            Set<Long> curSet = current == null ? Collections.emptySet() : new HashSet<>(current);
+            if (!reqSet.equals(curSet))
+            {
+                return "社区团长角色由「团长管理」维护，不允许通过用户管理调整";
+            }
+        }
+        return null;
     }
 
     /**

@@ -5,6 +5,18 @@
       <text class="subtitle" v-if="userStore.isLoggedIn">你好，{{ userStore.nickname || '用户' }}</text>
     </view>
 
+    <!-- 当前自提点展示及切换入口 -->
+    <view class="pickup-entry" v-if="userStore.isLoggedIn" @click="goPickup">
+      <view class="pickup-info">
+        <text class="pickup-label">当前自提点</text>
+        <text class="pickup-name" v-if="currentPickup">{{ currentPickup.pointName }}</text>
+        <text class="pickup-name empty" v-else>未选择自提点</text>
+        <text class="pickup-address" v-if="currentPickup">{{ currentPickup.fullAddress }}</text>
+        <text class="pickup-warning" v-if="currentPickup && currentPickup.available === false">当前自提点已停用，请重新选择</text>
+      </view>
+      <text class="pickup-switch">{{ currentPickup ? '切换' : '选择' }}</text>
+    </view>
+
     <view class="content">
       <text class="placeholder">业务页面由 Generator 生成</text>
     </view>
@@ -15,9 +27,30 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
+import { getCurrentPickupPoint } from '@/api/pickup'
 
 const userStore = useUserStore()
+const currentPickup = ref(null)
+
+const loadCurrentPickup = async () => {
+  if (!userStore.isLoggedIn) {
+    currentPickup.value = null
+    return
+  }
+  try {
+    const res = await getCurrentPickupPoint()
+    currentPickup.value = res || null
+  } catch (e) {
+    // 请求异常已由 request.js 统一提示（401 会跳转登录页）
+  }
+}
+
+const goPickup = () => {
+  uni.navigateTo({ url: '/pages/pickup/index' })
+}
 
 const goLogin = () => {
   uni.navigateTo({ url: '/pages/login/index' })
@@ -32,6 +65,10 @@ const handleLogout = () => {
     }
   })
 }
+
+onShow(() => {
+  loadCurrentPickup()
+})
 </script>
 
 <style scoped>
@@ -39,7 +76,7 @@ const handleLogout = () => {
   padding: 40rpx;
 }
 .header {
-  margin-bottom: 60rpx;
+  margin-bottom: 40rpx;
 }
 .title {
   font-size: 48rpx;
@@ -51,6 +88,59 @@ const handleLogout = () => {
   font-size: 28rpx;
   color: #999;
 }
+.pickup-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 24rpx;
+}
+.pickup-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pickup-label {
+  font-size: 24rpx;
+  color: #6b7a70;
+  margin-bottom: 6rpx;
+}
+.pickup-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2d24;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pickup-name.empty {
+  color: #9aa8a0;
+  font-weight: 400;
+}
+.pickup-address {
+  font-size: 26rpx;
+  color: #5c6b62;
+  line-height: 1.5;
+  margin-top: 4rpx;
+}
+.pickup-warning {
+  font-size: 24rpx;
+  color: #c0392b;
+  margin-top: 6rpx;
+}
+.pickup-switch {
+  flex-shrink: 0;
+  margin-left: 20rpx;
+  font-size: 26rpx;
+  color: #ffffff;
+  background-color: #22a05a;
+  padding: 12rpx 28rpx;
+  border-radius: 32rpx;
+}
 .content {
   padding: 80rpx 0;
   text-align: center;
@@ -61,7 +151,7 @@ const handleLogout = () => {
 }
 .login-btn {
   margin-top: 60rpx;
-  background-color: #2979ff;
+  background-color: #22a05a;
   color: #fff;
 }
 .logout-btn {

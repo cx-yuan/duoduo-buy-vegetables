@@ -22,6 +22,8 @@ export * from "./dd/category";
 export * from "./dd/product";
 export * from "./dd/stock";
 export * from "./dd/consumer";
+export * from "./dd/leader";
+export * from "./dd/pickup";
 
 // monitor 模块
 export * from "./monitor/cache";

@@ -6,6 +6,7 @@ import com.ddmc.netty.handler.WebSocketFrameHandler;
 import com.ddmc.netty.protocol.ImPacket;
 import com.ddmc.netty.protocol.MsgType;
 import com.ddmc.netty.session.ImChannelAttrKeys;
+import com.ddmc.netty.session.ImSessionGuard;
 import com.ddmc.netty.session.ImSessionManager;
 import com.ddmc.service.auth.AuthService;
 import io.netty.channel.ChannelHandlerContext;
@@ -28,6 +29,9 @@ public class AuthHandler implements IImHandler {
     @Autowired
     private AuthService authService;
 
+    @Autowired
+    private ImSessionGuard sessionGuard;
+
     @Override
     public MsgType supportType() {
         return MsgType.AUTH;
@@ -44,11 +48,20 @@ public class AuthHandler implements IImHandler {
             return;
         }
 
-        // 已认证连接：禁止通过重复 AUTH 切换账号身份
+        // 已认证连接：重复 AUTH 必须先校验 Token 与账号状态，且不允许切换账号身份
         if (ImChannelAttrKeys.isAuthenticated(ctx.channel())) {
             String existingToken = ImChannelAttrKeys.getToken(ctx.channel());
-            if (existingToken != null && existingToken.equals(token)) {
-                // 同一连接、同一 Token 重复鉴权：幂等返回成功，不重复注册会话（避免误关当前连接或残留映射）
+            Long existingUserId = ImChannelAttrKeys.getUserId(ctx.channel());
+            Long activeUserId = authService.resolveActiveUserId(token);
+            if (activeUserId == null) {
+                // Token 已失效或账号被禁用：不能返回鉴权成功，直接清理并断开连接
+                sendAuthResp(ctx, packet, false, "token无效或账号已被禁用");
+                sessionGuard.invalidate(ctx.channel());
+                return;
+            }
+            if (existingToken != null && existingToken.equals(token)
+                    && existingUserId != null && existingUserId.equals(activeUserId)) {
+                // 同一连接、同一有效 Token 重复鉴权：幂等返回成功，不重复注册会话（避免误关当前连接或残留映射）
                 ImChannelAttrKeys.setLastHeartbeat(ctx.channel(), System.currentTimeMillis());
                 sendAuthResp(ctx, packet, true, null);
                 return;

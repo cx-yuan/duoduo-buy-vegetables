@@ -144,4 +144,18 @@ public interface SysUserMapper
      * @return 结果
      */
     public SysUser checkEmailUnique(String email);
+
+    /**
+     * 同步团长资料到后台账号（仅更新昵称、手机号与更新人，避免覆盖其他字段）
+     *
+     * @param userId      用户ID
+     * @param nickName    昵称（团长姓名）
+     * @param phonenumber 手机号
+     * @param updateBy    更新者账号
+     * @return 结果
+     */
+    public int updateLeaderAccountProfile(@Param("userId") Long userId,
+                                          @Param("nickName") String nickName,
+                                          @Param("phonenumber") String phonenumber,
+                                          @Param("updateBy") String updateBy);
 }

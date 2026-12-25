@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdLeaderMapper">
+
+    <!-- 团长列表：关联 sys_user 取登录账号，子查询统计所属自提点数量 -->
+    <select id="selectLeaderList" resultType="com.ddmc.service.dto.leader.LeaderListVo">
+        SELECT l.id,
+               l.user_id,
+               l.leader_name,
+               l.phone,
+               u.user_name,
+               l.status,
+               l.create_time,
+               (SELECT COUNT(1)
+                FROM dd_pickup_point p
+                WHERE p.leader_id = l.id
+                  AND p.is_delete = 0) AS pickup_point_count
+        FROM dd_leader l
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        <where>
+            l.is_delete = 0
+            <if test="query.leaderName != null and query.leaderName != ''">
+                AND l.leader_name LIKE CONCAT('%', #{query.leaderName}, '%')
+            </if>
+            <if test="query.userName != null and query.userName != ''">
+                AND u.user_name LIKE CONCAT('%', #{query.userName}, '%')
+            </if>
+            <if test="query.phone != null and query.phone != ''">
+                AND l.phone LIKE CONCAT('%', #{query.phone}, '%')
+            </if>
+            <if test="query.status != null">
+                AND l.status = #{query.status}
+            </if>
+        </where>
+        ORDER BY l.id DESC
+    </select>
+
+    <!-- 团长详情 -->
+    <select id="selectLeaderDetail" resultType="com.ddmc.service.dto.leader.LeaderDetailVo">
+        SELECT l.id,
+               l.user_id,
+               l.leader_name,
+               l.phone,
+               u.user_name,
+               l.status,
+               l.create_time,
+               l.update_time
+        FROM dd_leader l
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE l.id = #{id}
+          AND l.is_delete = 0
+    </select>
+
+    <!-- 团长下拉选项 -->
+    <select id="selectLeaderOptions" resultType="com.ddmc.service.dto.leader.LeaderOptionVo">
+        SELECT l.id,
+               l.leader_name,
+               u.user_name,
+               l.phone,
+               l.status
+        FROM dd_leader l
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE l.is_delete = 0
+        ORDER BY l.id DESC
+    </select>
+
+    <!-- 加行锁读取团长 -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdLeader">
+        SELECT *
+        FROM dd_leader
+        WHERE id = #{id}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 按后台账号查询有效团长 -->
+    <select id="selectActiveByUserId" resultType="com.ddmc.service.model.DdLeader">
+        SELECT *
+        FROM dd_leader
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+        LIMIT 1
+    </select>
+
+    <!-- 统计后台账号绑定的团长记录数量（含已逻辑删除，用于唯一约束判断） -->
+    <select id="countByUserId" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_leader
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- 团长名下启用中的自提点数量 -->
+    <select id="countEnabledPickupPoints" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM dd_pickup_point
+        WHERE leader_id = #{leaderId}
+          AND status = 1
+          AND is_delete = 0
+    </select>
+
+    <!-- 团长名下自提点关联的未完成订单数量（0待支付 1待配送 2配送中 3待自提） -->
+    <select id="countPendingOrders" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM dd_order o
+        JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                              AND p.leader_id = #{leaderId}
+                              AND p.is_delete = 0
+        WHERE o.is_delete = 0
+          AND o.order_status IN (0, 1, 2, 3)
+    </select>
+
+    <!-- 校验团长有效：未删除、启用中且关联后台账号有效 -->
+    <select id="countValidLeaderAccount" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_leader l
+        JOIN sys_user u ON u.user_id = l.user_id
+        WHERE l.id = #{leaderId}
+          AND l.is_delete = 0
+          AND l.status = 1
+          AND u.del_flag = '0'
+          AND u.status = '0'
+    </select>
+
+</mapper>

@@ -1,7 +1,8 @@
 {
   "pages": [
     { "path": "pages/index/index", "style": { "navigationBarTitleText": "首页" } },
-    { "path": "pages/login/index", "style": { "navigationBarTitleText": "登录" } }
+    { "path": "pages/login/index", "style": { "navigationBarTitleText": "登录" } },
+    { "path": "pages/pickup/index", "style": { "navigationBarTitleText": "选择自提点" } }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

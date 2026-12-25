@@ -3,6 +3,7 @@ package com.ddmc.framework.web.service;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Date;
+import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import jakarta.annotation.PostConstruct;
@@ -125,6 +126,32 @@ public class TokenService
         {
             String userKey = getTokenKey(token);
             redisCache.deleteObject(userKey);
+        }
+    }
+
+    /**
+     * 按用户ID清除其全部已签发的登录会话（用于停用账号后立即使已签发Token失效）
+     *
+     * @param userId 用户ID
+     */
+    public void delLoginUserByUserId(Long userId)
+    {
+        if (userId == null)
+        {
+            return;
+        }
+        Collection<String> keys = redisCache.keys(CacheConstants.LOGIN_TOKEN_KEY + "*");
+        if (keys == null || keys.isEmpty())
+        {
+            return;
+        }
+        for (String key : keys)
+        {
+            Object cached = redisCache.getCacheObject(key);
+            if (cached instanceof LoginUser loginUser && userId.equals(loginUser.getUserId()))
+            {
+                redisCache.deleteObject(key);
+            }
         }
     }
 

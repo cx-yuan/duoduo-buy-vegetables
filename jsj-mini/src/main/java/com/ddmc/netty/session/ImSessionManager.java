@@ -49,18 +49,6 @@ public class ImSessionManager {
     }
 
     /**
-     * 按用户ID直接移除会话映射（用于会话已失效、连接不可用时的兜底清理）
-     */
-    public void removeSession(Long userId) {
-        if (userId != null) {
-            Channel removed = onlineUsers.remove(userId);
-            if (removed != null) {
-                log.info("用户 {} 会话映射已清理，当前在线: {}", userId, onlineUsers.size());
-            }
-        }
-    }
-
-    /**
      * 获取用户 Channel
      */
     public Channel getChannel(Long userId) {

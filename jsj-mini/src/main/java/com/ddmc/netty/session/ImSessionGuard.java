@@ -69,7 +69,7 @@ public class ImSessionGuard {
         for (Long userId : onlineUserIds) {
             Channel channel = sessionManager.getChannel(userId);
             if (channel == null) {
-                sessionManager.removeSession(userId);
+                // 映射已不存在（可能刚被并发清理），不再按 userId 无条件删除，避免误删并发建立的新连接映射
                 continue;
             }
             if (!channel.isActive()) {

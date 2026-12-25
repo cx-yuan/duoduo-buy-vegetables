@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdPickupPointMapper">
+
+    <sql id="pickupPointColumns">
+        p.id,
+        p.leader_id,
+        p.point_code,
+        p.point_name,
+        p.province,
+        p.city,
+        p.district,
+        p.address,
+        CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS full_address,
+        p.contact_name,
+        p.contact_phone,
+        p.business_hours,
+        p.status,
+        p.create_time,
+        p.update_time,
+        l.leader_name,
+        u.user_name AS leader_user_name
+    </sql>
+
+    <!-- 自提点列表（关联团长与后台账号） -->
+    <select id="selectPickupPointList" resultType="com.ddmc.service.dto.pickup.PickupPointListVo">
+        SELECT
+        <include refid="pickupPointColumns"/>
+        FROM dd_pickup_point p
+        LEFT JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        <where>
+            p.is_delete = 0
+            <if test="query.pointName != null and query.pointName != ''">
+                AND p.point_name LIKE CONCAT('%', #{query.pointName}, '%')
+            </if>
+            <if test="query.pointCode != null and query.pointCode != ''">
+                AND p.point_code LIKE CONCAT('%', #{query.pointCode}, '%')
+            </if>
+            <if test="query.regionKeyword != null and query.regionKeyword != ''">
+                AND (p.province LIKE CONCAT('%', #{query.regionKeyword}, '%')
+                     OR p.city LIKE CONCAT('%', #{query.regionKeyword}, '%')
+                     OR p.district LIKE CONCAT('%', #{query.regionKeyword}, '%'))
+            </if>
+            <if test="query.leaderId != null">
+                AND p.leader_id = #{query.leaderId}
+            </if>
+            <if test="query.status != null">
+                AND p.status = #{query.status}
+            </if>
+        </where>
+        ORDER BY p.id DESC
+    </select>
+
+    <!-- 自提点详情 -->
+    <select id="selectPickupPointDetail" resultType="com.ddmc.service.dto.pickup.PickupPointListVo">
+        SELECT
+        <include refid="pickupPointColumns"/>
+        FROM dd_pickup_point p
+        LEFT JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE p.id = #{id}
+          AND p.is_delete = 0
+    </select>
+
+    <!-- 加行锁读取自提点 -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdPickupPoint">
+        SELECT *
+        FROM dd_pickup_point
+        WHERE id = #{id}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 自提点编码占用数量（含已逻辑删除数据） -->
+    <select id="countByCodeIgnoreDelete" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_pickup_point
+        WHERE point_code = #{pointCode}
+          AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
+    </select>
+
+    <!-- 团长名下自提点数量（status 为空时统计全部） -->
+    <select id="countByLeaderId" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM dd_pickup_point
+        WHERE leader_id = #{leaderId}
+          AND is_delete = 0
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+    </select>
+
+    <!-- 自提点关联的未完成订单数量（0待支付 1待配送 2配送中 3待自提） -->
+    <select id="countPendingOrdersByPoint" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM dd_order
+        WHERE pickup_point_id = #{pickupPointId}
+          AND is_delete = 0
+          AND order_status IN (0, 1, 2, 3)
+    </select>
+
+    <!-- 团长负责的全部自提点（团长端 L02 / 团长详情） -->
+    <select id="selectLeaderPickupPoints" resultType="com.ddmc.service.dto.pickup.PickupPointListVo">
+        SELECT
+        <include refid="pickupPointColumns"/>
+        FROM dd_pickup_point p
+        LEFT JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE p.is_delete = 0
+          AND p.leader_id = #{leaderId}
+        ORDER BY p.id DESC
+    </select>
+
+    <!-- 消费者端可选自提点（未删除、已启用且所属团长及后台账号有效） -->
+    <select id="selectAvailablePickupPoints" resultType="com.ddmc.service.dto.pickup.ConsumerPickupPointVo">
+        SELECT p.id AS pickup_point_id,
+               p.point_name,
+               p.province,
+               p.city,
+               p.district,
+               p.address,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS full_address,
+               p.contact_name,
+               p.contact_phone,
+               p.business_hours,
+               p.status,
+               1 AS available,
+               CASE WHEN EXISTS (SELECT 1
+                                 FROM dd_user_pickup_point up
+                                 WHERE up.user_id = #{userId}
+                                   AND up.pickup_point_id = p.id
+                                   AND up.is_delete = 0)
+                    THEN 1 ELSE 0 END AS selected
+        FROM dd_pickup_point p
+        JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0 AND l.status = 1
+        JOIN sys_user u ON u.user_id = l.user_id AND u.del_flag = '0' AND u.status = '0'
+        WHERE p.is_delete = 0
+          AND p.status = 1
+        <if test="keyword != null and keyword != ''">
+            AND (p.point_name LIKE CONCAT('%', #{keyword}, '%')
+                 OR p.province LIKE CONCAT('%', #{keyword}, '%')
+                 OR p.city LIKE CONCAT('%', #{keyword}, '%')
+                 OR p.district LIKE CONCAT('%', #{keyword}, '%')
+                 OR p.address LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY p.id DESC
+    </select>
+
+    <!-- 消费者当前已选自提点（停用后仍返回并标记不可用，提示重新选择） -->
+    <select id="selectConsumerPickupPoint" resultType="com.ddmc.service.dto.pickup.ConsumerPickupPointVo">
+        SELECT p.id AS pickup_point_id,
+               p.point_name,
+               p.province,
+               p.city,
+               p.district,
+               p.address,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS full_address,
+               p.contact_name,
+               p.contact_phone,
+               p.business_hours,
+               p.status,
+               CASE WHEN p.status = 1
+                         AND l.id IS NOT NULL AND l.is_delete = 0 AND l.status = 1
+                         AND u.user_id IS NOT NULL AND u.del_flag = '0' AND u.status = '0'
+                    THEN 1 ELSE 0 END AS available,
+               1 AS selected
+        FROM dd_pickup_point p
+        LEFT JOIN dd_leader l ON l.id = p.leader_id
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE p.id = #{pickupPointId}
+          AND p.is_delete = 0
+    </select>
+
+    <!-- 校验自提点可用（未删除、已启用、团长及后台账号有效） -->
+    <select id="countAvailableById" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_pickup_point p
+        JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0 AND l.status = 1
+        JOIN sys_user u ON u.user_id = l.user_id AND u.del_flag = '0' AND u.status = '0'
+        WHERE p.id = #{pickupPointId}
+          AND p.is_delete = 0
+          AND p.status = 1
+    </select>
+
+</mapper>

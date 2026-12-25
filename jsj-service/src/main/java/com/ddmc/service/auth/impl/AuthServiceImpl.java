@@ -71,7 +71,8 @@ public class AuthServiceImpl implements AuthService {
     @Resource
     private ImSessionSupport imSessionSupport;
 
-    @Resource
+    // 显式按 Bean 名注入：避免与管理端同名 Bean（com.ddmc.common.core.redis.RedisCache）冲突
+    @Resource(name = "jsjServiceRedisCache")
     private RedisCache redisCache;
 
     @Override
@@ -154,8 +155,9 @@ public class AuthServiceImpl implements AuthService {
             userId = Long.valueOf(redisUserId.toString());
         }
         if (userId != null) {
-            imSessionSupport.disconnectUser(userId);
-            log.info("[logout] 主动断开 userId={} 的 WebSocket 连接", userId);
+            // 仅断开使用该 Token 建立的连接，避免旧 Token 退出误关同一用户重新登录后的有效连接
+            imSessionSupport.disconnectByToken(userId, token);
+            log.info("[logout] 已断开使用该 Token 的 WebSocket 连接 userId={}", userId);
         }
         log.info("[logout] token 已清除");
     }
@@ -181,7 +183,7 @@ public class AuthServiceImpl implements AuthService {
             // 会话已过期：失效会话、清理 Token 缓存并断开该用户的 WebSocket 连接
             invalidateSession(session);
             evictRedisToken(token);
-            imSessionSupport.disconnectUser(session.getUserId());
+            imSessionSupport.disconnectByToken(session.getUserId(), token);
             return null;
         }
         User user = userMapper.selectById(session.getUserId());
@@ -190,7 +192,7 @@ public class AuthServiceImpl implements AuthService {
             // 账号已删除或被禁用：立即失效会话、清理 Token 缓存并断开 WebSocket 连接
             invalidateSession(session);
             evictRedisToken(token);
-            imSessionSupport.disconnectUser(session.getUserId());
+            imSessionSupport.disconnectByToken(session.getUserId(), token);
             return null;
         }
         return session.getUserId();

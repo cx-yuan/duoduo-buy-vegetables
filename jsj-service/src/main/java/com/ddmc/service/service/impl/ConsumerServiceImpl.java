@@ -62,7 +62,8 @@ public class ConsumerServiceImpl implements IConsumerService {
     private DdUserPickupPointMapper ddUserPickupPointMapper;
     @Resource
     private DdPickupPointMapper ddPickupPointMapper;
-    @Resource
+    // 显式按 Bean 名注入：避免与管理端同名 Bean（com.ddmc.common.core.redis.RedisCache）冲突
+    @Resource(name = "jsjServiceRedisCache")
     private RedisCache redisCache;
 
     @Override

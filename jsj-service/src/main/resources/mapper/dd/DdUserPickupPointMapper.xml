@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdUserPickupPointMapper">
+
+    <!-- 加行锁读取用户常用自提点记录（并发选择时串行化，同一用户仅一条有效记录） -->
+    <select id="lockByUserId" resultType="com.ddmc.service.model.DdUserPickupPoint">
+        SELECT *
+        FROM dd_user_pickup_point
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+</mapper>
