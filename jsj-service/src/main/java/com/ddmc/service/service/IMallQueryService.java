@@ -8,6 +8,7 @@ import com.ddmc.service.dto.mall.MallProductCardVo;
 import com.ddmc.service.dto.mall.MallProductDetailVo;
 import com.ddmc.service.dto.mall.MallProductPageVo;
 import com.ddmc.service.dto.mall.MallProductQuery;
+import com.ddmc.service.dto.mall.MallReviewPageVo;
 
 import java.util.List;
 
@@ -39,6 +40,11 @@ public interface IMallQueryService {
      * 商品详情（已下架、分类失效或不存在时抛出业务异常）
      */
     MallProductDetailVo selectProductDetail(Long spuId);
+
+    /**
+     * 商品公开评价分页（仅未删除且展示状态为显示的评价；昵称脱敏，不暴露用户ID/手机号/订单信息）
+     */
+    MallReviewPageVo selectPublicReviews(Long spuId, Integer pageNum, Integer pageSize);
 
     /**
      * 已启用的商城公告列表（最新在前）

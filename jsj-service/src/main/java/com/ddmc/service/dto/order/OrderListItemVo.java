@@ -61,6 +61,15 @@ public class OrderListItemVo implements Serializable {
     @ApiModelProperty(value = "下单时间")
     private Date createTime;
 
+    @ApiModelProperty(value = "订单是否具备评价资格（已完成、已支付且无进行中退款申请，后端返回）")
+    private Boolean reviewEligible;
+
+    @ApiModelProperty(value = "是否还有可评价商品")
+    private Boolean canReview;
+
+    @ApiModelProperty(value = "是否全部商品已评价")
+    private Boolean allReviewed;
+
     @ApiModelProperty(value = "商品快照列表")
     private List<OrderItemVo> items = new ArrayList<>();
 

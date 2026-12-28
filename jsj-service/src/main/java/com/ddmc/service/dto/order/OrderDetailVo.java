@@ -150,6 +150,24 @@ public class OrderDetailVo implements Serializable {
     @ApiModelProperty(value = "不可支付原因（超过支付日期等）")
     private String payBlockReason;
 
+    @ApiModelProperty(value = "订单是否具备评价资格（已完成、已支付且无进行中退款申请，后端返回）")
+    private Boolean reviewEligible;
+
+    @ApiModelProperty(value = "不可评价原因")
+    private String reviewBlockReason;
+
+    @ApiModelProperty(value = "是否还有可评价商品")
+    private Boolean canReview;
+
+    @ApiModelProperty(value = "是否全部商品已评价")
+    private Boolean allReviewed;
+
+    @ApiModelProperty(value = "未评价商品数量")
+    private Integer unreviewedItemCount;
+
+    @ApiModelProperty(value = "已评价商品数量")
+    private Integer reviewedItemCount;
+
     @ApiModelProperty(value = "商品快照列表")
     private List<OrderItemVo> items = new ArrayList<>();
 }

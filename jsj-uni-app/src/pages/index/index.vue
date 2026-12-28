@@ -54,6 +54,15 @@
         </view>
       </view>
 
+      <!-- 我的评价入口 -->
+      <view class="quick-entry service-entry" @click="goMyReviews">
+        <view class="quick-entry-main">
+          <text class="quick-entry-title">我的评价</text>
+          <text class="quick-entry-desc">查看已提交的商品评价</text>
+        </view>
+        <text class="quick-entry-arrow">›</text>
+      </view>
+
       <!-- 我的售后入口 -->
       <view class="quick-entry service-entry" @click="goRefund">
         <view class="quick-entry-main">
@@ -347,6 +356,10 @@ const goOrder = () => {
 
 const goRefund = () => {
   uni.navigateTo({ url: '/pages/refund/list' })
+}
+
+const goMyReviews = () => {
+  uni.navigateTo({ url: '/pages/review/my' })
 }
 
 const goCart = () => {

@@ -138,6 +138,9 @@
           </view>
         </view>
         <view class="empty-text" v-else>暂无评价</view>
+        <view class="review-all" v-if="(detail.reviewCount || 0) > 0" @click="goAllReviews">
+          <text class="review-all-text">查看全部 {{ detail.reviewCount }} 条评价 ›</text>
+        </view>
       </view>
 
       <!-- 底部操作区：收藏 / 购物车 / 加入购物车（本阶段不提供下单与支付） -->
@@ -194,6 +197,11 @@ const addingCart = ref(false)
 const specs = computed(() => (detail.value && detail.value.specs) || [])
 const skus = computed(() => (detail.value && detail.value.skus) || [])
 const reviews = computed(() => (detail.value && detail.value.reviews) || [])
+
+const goAllReviews = () => {
+  if (!productId.value) return
+  uni.navigateTo({ url: '/pages/review/product?spuId=' + productId.value })
+}
 // 富文本详情：后端已净化并规范为相对路径，消费者端再按 resourceUrl 解析图片地址（兼容历史代理前缀）
 const detailContent = computed(() => normalizeRichTextImages((detail.value && detail.value.detailContent) || ''))
 
@@ -889,6 +897,18 @@ defineExpose({ selectionPayload })
   line-height: 1.6;
   margin-top: 8rpx;
   word-break: break-word;
+}
+
+.review-all {
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #f0f4f1;
+  text-align: center;
+}
+
+.review-all-text {
+  font-size: 24rpx;
+  color: #1f8a4c;
 }
 
 .review-time {

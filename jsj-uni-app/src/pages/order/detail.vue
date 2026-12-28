@@ -162,6 +162,7 @@
           <view class="goods-info">
             <text class="goods-name">{{ item.spuName }}</text>
             <text class="goods-spec">{{ specLine(item) }}</text>
+            <text class="item-review-tag" v-if="item.reviewed">已评价 {{ item.reviewScore }} 分</text>
             <view class="goods-bottom">
               <text class="goods-price">{{ formatPrice(item.unitPriceCent) }} × {{ item.quantity }}</text>
               <text class="goods-amount">{{ formatPrice(item.amountCent) }}</text>
@@ -269,6 +270,22 @@
         </template>
       </view>
 
+      <!-- 商品评价入口：评价资格与评价状态由后端返回 -->
+      <view class="card review-entry-card" v-if="showReviewSection">
+        <view class="card-head">
+          <text class="card-title">商品评价</text>
+          <text class="status-tag" v-if="detail.reviewEligible && detail.allReviewed">已评价</text>
+          <text class="status-tag pending" v-else-if="detail.reviewEligible && detail.canReview">待评价 {{ detail.unreviewedItemCount || 0 }} 件</text>
+        </view>
+        <text class="refund-desc" v-if="!detail.reviewEligible">{{ detail.reviewBlockReason || '当前订单暂不可评价' }}</text>
+        <text class="refund-desc" v-else-if="detail.allReviewed">订单全部商品已评价，可查看评价内容</text>
+        <text class="refund-desc" v-else>订单已完成，可对未评价商品逐个评价</text>
+        <view class="refund-actions" v-if="detail.reviewEligible">
+          <view class="refund-btn primary" v-if="detail.canReview" @click="goReview">去评价</view>
+          <view class="refund-btn plain" v-if="detail.allReviewed" @click="goReview">查看评价</view>
+        </view>
+      </view>
+
       <!-- 底部操作栏 -->
       <view class="action-bar" v-if="detail.canPay || detail.canCancel">
         <view
@@ -309,6 +326,10 @@ const canceling = ref(false)
 // 是否存在进行中的退款申请（待审核/待退款）：存在时暂停提货码展示
 const hasActiveRefund = computed(() => {
   return !!detail.value && isActiveRefundStatus(detail.value.refundStatus)
+})
+const showReviewSection = computed(() => {
+  if (!detail.value) return false
+  return detail.value.reviewEligible === true || Number(detail.value.orderStatus) === 4
 })
 const showRefundSection = computed(() => {
   if (!detail.value) return false
@@ -386,6 +407,11 @@ const copyPickupCode = () => {
 
 const goHome = () => {
   uni.reLaunch({ url: '/pages/index/index' })
+}
+
+const goReview = () => {
+  if (!detail.value || !detail.value.orderId) return
+  uni.navigateTo({ url: '/pages/review/order?orderId=' + detail.value.orderId })
 }
 
 const goRefundApply = () => {
@@ -652,6 +678,17 @@ onShow(() => {
 
 .pickup-tip.paused {
   color: #b88230;
+}
+
+.item-review-tag {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #1f8a4c;
+  background-color: #e6f5ec;
+  padding: 2rpx 12rpx;
+  border-radius: 16rpx;
 }
 
 .refund-card .status-tag {

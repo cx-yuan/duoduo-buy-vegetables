@@ -105,7 +105,7 @@
               <text class="proof-add-text">{{ uploading ? '上传中...' : '上传凭证' }}</text>
             </view>
           </view>
-          <text class="proof-tip">支持 jpg / jpeg / png / gif / bmp / webp 图片，凭证仅本人与平台管理员可查看</text>
+          <text class="proof-tip">支持 jpg / jpeg / png / gif / bmp 图片，凭证仅本人与平台管理员可查看</text>
         </view>
 
         <!-- 提交按钮 -->

@@ -29,6 +29,7 @@ import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdPickupVerifyLogMapper;
 import com.ddmc.service.mapper.DdRefundMapper;
 import com.ddmc.service.mapper.DdProductCategoryMapper;
+import com.ddmc.service.mapper.DdProductReviewMapper;
 import com.ddmc.service.mapper.DdProductSkuMapper;
 import com.ddmc.service.mapper.DdProductSpuMapper;
 import com.ddmc.service.mapper.DdProductStockMapper;
@@ -42,6 +43,7 @@ import com.ddmc.service.model.DdRefund;
 import com.ddmc.service.model.DdPickupPoint;
 import com.ddmc.service.model.DdProductCategory;
 import com.ddmc.service.model.DdProductImage;
+import com.ddmc.service.model.DdProductReview;
 import com.ddmc.service.model.DdProductSku;
 import com.ddmc.service.model.DdProductSkuSpec;
 import com.ddmc.service.model.DdProductSpec;
@@ -144,6 +146,8 @@ public class OrderServiceImpl implements IOrderService {
     private DdRefundMapper ddRefundMapper;
     @Resource
     private DdDeliveryBatchOrderMapper ddDeliveryBatchOrderMapper;
+    @Resource
+    private DdProductReviewMapper ddProductReviewMapper;
     @Resource
     private DdCartItemMapper ddCartItemMapper;
     @Resource
@@ -667,6 +671,15 @@ public class OrderServiceImpl implements IOrderService {
             }
             Map<Long, List<OrderItemVo>> itemMap = loadOrderItemMap(orderIds);
             Map<Long, DdRefund> latestRefundMap = loadLatestRefundMap(orderIds);
+            List<Long> allItemIds = new ArrayList<>();
+            for (List<OrderItemVo> orderItems : itemMap.values()) {
+                for (OrderItemVo orderItem : orderItems) {
+                    if (orderItem.getId() != null) {
+                        allItemIds.add(orderItem.getId());
+                    }
+                }
+            }
+            Map<Long, DdProductReview> reviewMap = loadReviewMap(allItemIds);
             for (DdOrder order : orders) {
                 OrderListItemVo row = new OrderListItemVo();
                 row.setOrderId(order.getId());
@@ -693,6 +706,20 @@ public class OrderServiceImpl implements IOrderService {
                         order.getPayStatus(), Math.max(0L, paid - refunded), activeRefund);
                 row.setCanApplyRefund(applyBlock == null);
                 row.setRefundApplyBlockReason(applyBlock);
+                // 评价资格与评价状态由后端判定（已完成、已支付、无进行中退款申请）
+                String reviewBlock = resolveReviewBlockReason(order, latestRefund);
+                boolean reviewEligible = reviewBlock == null;
+                List<OrderItemVo> rowItems = itemMap.getOrDefault(order.getId(), new ArrayList<>());
+                int reviewedCount = 0;
+                for (OrderItemVo rowItem : rowItems) {
+                    if (rowItem.getId() != null && reviewMap.containsKey(rowItem.getId())) {
+                        reviewedCount++;
+                    }
+                }
+                int unreviewedCount = rowItems.size() - reviewedCount;
+                row.setReviewEligible(reviewEligible);
+                row.setCanReview(reviewEligible && unreviewedCount > 0);
+                row.setAllReviewed(!rowItems.isEmpty() && unreviewedCount == 0);
                 rows.add(row);
             }
         }
@@ -1269,14 +1296,90 @@ public class OrderServiceImpl implements IOrderService {
         if (OrderConstants.isPayExpired(order.getOrderStatus(), order.getPayStatus(), pickupDateText, today)) {
             vo.setPayBlockReason("订单已超过支付时间，请取消订单后重新下单");
         }
-        List<OrderItemVo> itemVos = new ArrayList<>();
+        List<Long> reviewItemIds = new ArrayList<>();
         if (items != null) {
             for (DdOrderItem item : items) {
-                itemVos.add(toItemVo(item));
+                if (item.getId() != null) {
+                    reviewItemIds.add(item.getId());
+                }
+            }
+        }
+        Map<Long, DdProductReview> reviewMap = loadReviewMap(reviewItemIds);
+        List<OrderItemVo> itemVos = new ArrayList<>();
+        int reviewedCount = 0;
+        if (items != null) {
+            for (DdOrderItem item : items) {
+                OrderItemVo itemVo = toItemVo(item);
+                DdProductReview review = item.getId() == null ? null : reviewMap.get(item.getId());
+                boolean reviewed = review != null;
+                itemVo.setReviewed(reviewed);
+                if (reviewed) {
+                    reviewedCount++;
+                    itemVo.setReviewId(review.getId());
+                    itemVo.setReviewStatus(review.getStatus());
+                    itemVo.setReviewScore(review.getScore());
+                }
+                itemVos.add(itemVo);
             }
         }
         vo.setItems(itemVos);
+        // 评价资格与评价状态（后端判定，前端不得仅根据订单状态推断）
+        String reviewBlock = resolveReviewBlockReason(order, latestRefund);
+        boolean reviewEligible = reviewBlock == null;
+        int totalItems = itemVos.size();
+        int unreviewedCount = totalItems - reviewedCount;
+        vo.setReviewEligible(reviewEligible);
+        vo.setReviewBlockReason(reviewBlock);
+        vo.setReviewedItemCount(reviewedCount);
+        vo.setUnreviewedItemCount(unreviewedCount);
+        vo.setAllReviewed(totalItems > 0 && unreviewedCount == 0);
+        vo.setCanReview(reviewEligible && unreviewedCount > 0);
         return vo;
+    }
+
+    /**
+     * 批量加载订单明细对应的评价记录（避免 N+1）
+     */
+    private Map<Long, DdProductReview> loadReviewMap(List<Long> orderItemIds) {
+        Map<Long, DdProductReview> map = new HashMap<>();
+        if (orderItemIds == null || orderItemIds.isEmpty()) {
+            return map;
+        }
+        List<DdProductReview> reviews = ddProductReviewMapper.selectByOrderItemIds(orderItemIds);
+        if (reviews != null) {
+            for (DdProductReview review : reviews) {
+                if (review.getOrderItemId() != null) {
+                    map.put(review.getOrderItemId(), review);
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 订单评价资格拦截原因；返回 null 表示可评价（仅已完成、已支付且无进行中退款申请）
+     */
+    private String resolveReviewBlockReason(DdOrder order, DdRefund latestRefund) {
+        if (Objects.equals(order.getOrderStatus(), OrderConstants.ORDER_STATUS_PENDING_PAY)) {
+            return "订单未支付，暂不可评价";
+        }
+        if (Objects.equals(order.getOrderStatus(), OrderConstants.ORDER_STATUS_CANCELED)) {
+            return "订单已取消，不可评价";
+        }
+        if (Objects.equals(order.getOrderStatus(), OrderConstants.ORDER_STATUS_REFUNDED)
+                || Objects.equals(order.getPayStatus(), OrderConstants.PAY_STATUS_REFUNDED)) {
+            return "订单已退款，不可评价";
+        }
+        if (!Objects.equals(order.getPayStatus(), OrderConstants.PAY_STATUS_PAID)) {
+            return "订单未支付，暂不可评价";
+        }
+        if (latestRefund != null && RefundConstants.isActive(latestRefund.getStatus())) {
+            return "订单存在进行中的退款申请，暂不可评价";
+        }
+        if (!Objects.equals(order.getOrderStatus(), OrderConstants.ORDER_STATUS_COMPLETED)) {
+            return "订单完成后可评价";
+        }
+        return null;
     }
 
     /**

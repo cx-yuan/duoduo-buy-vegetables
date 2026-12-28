@@ -19,7 +19,11 @@
     { "path": "pages/order/detail", "style": { "navigationBarTitleText": "订单详情" } },
     { "path": "pages/refund/apply", "style": { "navigationBarTitleText": "申请售后" } },
     { "path": "pages/refund/list", "style": { "navigationBarTitleText": "我的售后", "enablePullDownRefresh": true } },
-    { "path": "pages/refund/detail", "style": { "navigationBarTitleText": "退款详情" } }
+    { "path": "pages/refund/detail", "style": { "navigationBarTitleText": "退款详情" } },
+    { "path": "pages/review/order", "style": { "navigationBarTitleText": "商品评价" } },
+    { "path": "pages/review/my", "style": { "navigationBarTitleText": "我的评价", "enablePullDownRefresh": true } },
+    { "path": "pages/review/detail", "style": { "navigationBarTitleText": "评价详情" } },
+    { "path": "pages/review/product", "style": { "navigationBarTitleText": "商品评价", "enablePullDownRefresh": true } }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

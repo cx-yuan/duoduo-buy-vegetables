@@ -12,6 +12,7 @@ import com.ddmc.service.dto.mall.MallProductCardVo;
 import com.ddmc.service.dto.mall.MallProductDetailVo;
 import com.ddmc.service.dto.mall.MallProductPageVo;
 import com.ddmc.service.dto.mall.MallProductQuery;
+import com.ddmc.service.dto.mall.MallReviewPageVo;
 import com.ddmc.service.dto.mall.MallReviewSummaryVo;
 import com.ddmc.service.dto.mall.MallReviewVo;
 import com.ddmc.service.mapper.DdProductReviewMapper;
@@ -402,6 +403,43 @@ public class MallQueryServiceImpl implements IMallQueryService {
                 }
                 vo.setReviews(reviews);
             }
+        }
+        return vo;
+    }
+
+    // ==================== C13 商品公开评价分页 ====================
+
+    @Override
+    public MallReviewPageVo selectPublicReviews(Long spuId, Integer pageNumInput, Integer pageSizeInput) {
+        if (spuId == null) {
+            throw new BusinessException("商品ID不能为空");
+        }
+        int pageNum = pageNumInput == null || pageNumInput < 1 ? 1 : pageNumInput;
+        int pageSize = pageSizeInput == null || pageSizeInput < 1 ? DEFAULT_PAGE_SIZE : pageSizeInput;
+        if (pageSize > MAX_PAGE_SIZE) {
+            pageSize = MAX_PAGE_SIZE;
+        }
+        Page<MallReviewVo> page = new Page<>(pageNum, pageSize);
+        page.setOptimizeCountSql(false);
+        IPage<MallReviewVo> result = ddProductReviewMapper.selectMallReviewPage(page, spuId);
+        List<MallReviewVo> records = result == null || result.getRecords() == null
+                ? new ArrayList<>() : result.getRecords();
+        for (MallReviewVo review : records) {
+            review.setReviewerName(maskReviewerName(review.getReviewerName()));
+        }
+        long total = result == null ? 0L : result.getTotal();
+        MallReviewSummaryVo summary = ddProductReviewMapper.selectReviewSummary(spuId);
+        int reviewCount = summary == null || summary.getReviewCount() == null ? 0 : summary.getReviewCount();
+        MallReviewPageVo vo = new MallReviewPageVo();
+        vo.setList(records);
+        vo.setTotal(total);
+        vo.setPageNum(pageNum);
+        vo.setPageSize(pageSize);
+        vo.setHasMore((long) pageNum * pageSize < total);
+        vo.setReviewCount(reviewCount);
+        if (reviewCount > 0 && summary.getAvgScore() != null) {
+            vo.setReviewAvgScore(BigDecimal.valueOf(summary.getAvgScore())
+                    .setScale(1, RoundingMode.HALF_UP).doubleValue());
         }
         return vo;
     }

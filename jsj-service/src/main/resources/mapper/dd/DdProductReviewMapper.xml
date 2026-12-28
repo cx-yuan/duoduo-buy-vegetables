@@ -28,4 +28,180 @@
           AND r.status = 1
     </select>
 
+
+    <!-- 消费者端商品公开评价分页：仅未删除且展示状态为显示(status=1)，关联用户昵称（服务层脱敏） -->
+    <select id="selectMallReviewPage" resultType="com.ddmc.service.dto.mall.MallReviewVo">
+        SELECT r.id,
+               r.score,
+               r.content,
+               u.nickname AS reviewer_name,
+               r.create_time
+        FROM dd_product_review r
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        WHERE r.spu_id = #{spuId}
+          AND r.is_delete = 0
+          AND r.status = 1
+        ORDER BY r.create_time DESC, r.id DESC
+    </select>
+
+    <!-- 批量查询订单明细对应的评价记录 -->
+    <select id="selectByOrderItemIds" resultType="com.ddmc.service.model.DdProductReview">
+        SELECT *
+        FROM dd_product_review
+        WHERE is_delete = 0
+          AND order_item_id IN
+          <foreach collection="orderItemIds" item="orderItemId" open="(" separator="," close=")">
+              #{orderItemId}
+          </foreach>
+    </select>
+
+    <!-- 统计订单明细已有评价数量（包含逻辑删除记录，与 uk_review_order_item 唯一索引语义一致） -->
+    <select id="countByOrderItemId" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_review
+        WHERE order_item_id = #{orderItemId}
+    </select>
+
+    <!-- 消费者我的评价分页（含被隐藏评价及展示状态，商品信息取订单明细历史快照） -->
+    <select id="selectMyReviewPage" resultType="com.ddmc.service.dto.review.MyReviewItemVo">
+        SELECT r.id AS review_id,
+               r.order_item_id,
+               oi.order_id,
+               o.order_no,
+               r.spu_id,
+               r.sku_id,
+               oi.spu_name,
+               oi.sku_name,
+               oi.spec_text,
+               oi.unit_name,
+               oi.image_url,
+               oi.quantity,
+               r.score,
+               r.content,
+               r.status,
+               r.create_time,
+               r.update_time
+        FROM dd_product_review r
+        JOIN dd_order_item oi ON oi.id = r.order_item_id AND oi.is_delete = 0
+        LEFT JOIN dd_order o ON o.id = oi.order_id AND o.is_delete = 0
+        WHERE r.user_id = #{userId}
+          AND r.is_delete = 0
+        ORDER BY r.create_time DESC, r.id DESC
+    </select>
+
+    <!-- 消费者本人评价详情（校验归属） -->
+    <select id="selectMyReviewDetail" resultType="com.ddmc.service.dto.review.MyReviewItemVo">
+        SELECT r.id AS review_id,
+               r.order_item_id,
+               oi.order_id,
+               o.order_no,
+               r.spu_id,
+               r.sku_id,
+               oi.spu_name,
+               oi.sku_name,
+               oi.spec_text,
+               oi.unit_name,
+               oi.image_url,
+               oi.quantity,
+               r.score,
+               r.content,
+               r.status,
+               r.create_time,
+               r.update_time
+        FROM dd_product_review r
+        JOIN dd_order_item oi ON oi.id = r.order_item_id AND oi.is_delete = 0
+        LEFT JOIN dd_order o ON o.id = oi.order_id AND o.is_delete = 0
+        WHERE r.id = #{reviewId}
+          AND r.user_id = #{userId}
+          AND r.is_delete = 0
+    </select>
+
+    <!-- 后台商品评价列表（商品名称/订单编号/消费者/评分/展示状态/评价时间范围；商品信息取订单明细历史快照） -->
+    <select id="selectAdminReviewList" resultType="com.ddmc.service.dto.review.AdminReviewListVo">
+        SELECT r.id AS review_id,
+               r.order_item_id,
+               oi.order_id,
+               o.order_no,
+               r.user_id,
+               u.nickname AS consumer_nickname,
+               r.spu_id,
+               r.sku_id,
+               oi.spu_name,
+               oi.sku_name,
+               oi.spec_text,
+               oi.unit_name,
+               oi.image_url,
+               r.score,
+               r.content,
+               r.status,
+               r.create_time
+        FROM dd_product_review r
+        JOIN dd_order_item oi ON oi.id = r.order_item_id AND oi.is_delete = 0
+        LEFT JOIN dd_order o ON o.id = oi.order_id AND o.is_delete = 0
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        <where>
+            r.is_delete = 0
+            <if test="query.spuName != null and query.spuName != ''">
+                AND oi.spu_name LIKE CONCAT('%', #{query.spuName}, '%')
+            </if>
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.userId != null">
+                AND r.user_id = #{query.userId}
+            </if>
+            <if test="query.score != null">
+                AND r.score = #{query.score}
+            </if>
+            <if test="query.status != null">
+                AND r.status = #{query.status}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND r.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND r.create_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY r.create_time DESC, r.id DESC
+    </select>
+
+    <!-- 后台商品评价详情（评价人信息、关联订单、商品及规格历史快照） -->
+    <select id="selectAdminReviewDetail" resultType="com.ddmc.service.dto.review.AdminReviewDetailVo">
+        SELECT r.id AS review_id,
+               r.score,
+               r.content,
+               r.status,
+               r.create_time,
+               r.update_time,
+               r.user_id,
+               u.nickname AS consumer_nickname,
+               s.phone AS consumer_phone,
+               u.avatar AS consumer_avatar,
+               u.status AS consumer_status,
+               oi.order_id,
+               o.order_no,
+               o.order_status,
+               o.pay_status,
+               o.create_time AS order_create_time,
+               r.order_item_id,
+               r.spu_id,
+               r.sku_id,
+               oi.spu_name,
+               oi.sku_name,
+               oi.spec_text,
+               oi.unit_name,
+               oi.image_url,
+               oi.unit_price_cent,
+               oi.quantity,
+               oi.amount_cent
+        FROM dd_product_review r
+        JOIN dd_order_item oi ON oi.id = r.order_item_id AND oi.is_delete = 0
+        LEFT JOIN dd_order o ON o.id = oi.order_id AND o.is_delete = 0
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        LEFT JOIN user_sensitive_info s ON s.user_id = r.user_id AND s.is_delete = 0
+        WHERE r.id = #{reviewId}
+          AND r.is_delete = 0
+    </select>
+
 </mapper>

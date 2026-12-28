@@ -57,6 +57,19 @@ public class OrderItemVo implements Serializable {
     @ApiModelProperty(value = "购买数量")
     private Integer quantity;
 
+    @ApiModelProperty(value = "是否已评价（订单详情/评价接口返回）")
+    private Boolean reviewed;
+
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "评价ID（已评价时返回）")
+    private Long reviewId;
+
+    @ApiModelProperty(value = "评价展示状态：0隐藏 1显示（已评价时返回）")
+    private Integer reviewStatus;
+
+    @ApiModelProperty(value = "评价评分：1-5（已评价时返回）")
+    private Integer reviewScore;
+
     @JsonSerialize(using = ToStringSerializer.class)
     @ApiModelProperty(value = "明细金额（分，字符串传输）")
     private Long amountCent;

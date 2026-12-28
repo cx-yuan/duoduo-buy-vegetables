@@ -128,6 +128,16 @@
                 v-if="canApplyRefund(order) && !isActiveRefund(order)"
                 @click="goRefundApply(order)"
               >{{ Number(order.refundStatus) === 2 ? '重新申请售后' : '申请售后' }}</view>
+              <view
+                class="action-btn primary"
+                v-if="order.reviewEligible === true && order.canReview === true"
+                @click="goReview(order)"
+              >去评价</view>
+              <view
+                class="action-btn plain"
+                v-else-if="order.reviewEligible === true && order.allReviewed === true"
+                @click="goReview(order)"
+              >查看评价</view>
             </template>
           </view>
         </view>
@@ -307,6 +317,10 @@ const canApplyRefund = (order) => {
 }
 const isActiveRefund = (order) => {
   return !!order && isActiveRefundStatus(order.refundStatus)
+}
+const goReview = (order) => {
+  if (!order || !order.orderId) return
+  uni.navigateTo({ url: '/pages/review/order?orderId=' + order.orderId })
 }
 const goRefundApply = (order) => {
   if (!order || !order.orderId) return

@@ -31,6 +31,7 @@ export * from "./dd/delivery";
 export * from "./dd/verify";
 export * from "./dd/feedback";
 export * from "./dd/refund";
+export * from "./dd/review";
 
 // monitor 模块
 export * from "./monitor/cache";

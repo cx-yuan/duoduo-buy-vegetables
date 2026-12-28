@@ -35,7 +35,8 @@ import java.util.regex.Pattern;
  *
  * <p>安全规则：</p>
  * <ul>
- *     <li>仅允许常见安全图片格式（jpg/jpeg/png/gif/bmp/webp），校验扩展名、真实图片内容（ImageIO 完整解码校验/WebP 结构校验）及单张最大 5MB</li>
+ *     <li>新上传仅允许可被 ImageIO 可靠解码校验的安全图片格式（jpg/jpeg/png/gif/bmp），校验扩展名、真实图片内容（ImageIO 完整解码并限制像素数）及单张最大 5MB；
+ *         历史已上传的 webp 凭证仍可通过受控接口正常读取（不新增 webp 上传）</li>
  *     <li>按消费者身份隔离存储，禁止目录穿越、任意外链及其他用户文件</li>
  *     <li>凭证不作为公开静态资源，只能通过带权限校验的预览接口访问</li>
  * </ul>
@@ -46,9 +47,9 @@ public class RefundProofStorage {
 
     /** 相对路径前缀（数据库中保存的格式） */
     public static final String PATH_PREFIX = "refund-proof/";
-    /** 允许的图片扩展名 */
-    private static final Pattern EXT_PATTERN = Pattern.compile("^(jpg|jpeg|png|gif|bmp|webp)$");
-    /** 合法相对路径格式：refund-proof/{userId}/{uuid}.{ext} */
+    /** 允许新上传的图片扩展名（仅限可被 ImageIO 可靠解码校验的格式；历史 webp 凭证仍可读取） */
+    private static final Pattern EXT_PATTERN = Pattern.compile("^(jpg|jpeg|png|gif|bmp)$");
+    /** 合法相对路径格式：refund-proof/{userId}/{uuid}.{ext}（保留 webp 以兼容历史凭证读取） */
     private static final Pattern RELATIVE_PATH_PATTERN =
             Pattern.compile("^refund-proof/(\\d+)/([A-Za-z0-9_-]{8,64}\\.(?:jpg|jpeg|png|gif|bmp|webp))$");
     /** 图片最大像素数（防止解压炸弹，25MP） */
@@ -92,7 +93,7 @@ public class RefundProofStorage {
         }
         String ext = resolveExtension(originalFilename);
         if (!verifyImageContent(ext, content)) {
-            throw new BusinessException("凭证图片内容校验失败，请上传有效的 jpg/jpeg/png/gif/bmp/webp 图片");
+            throw new BusinessException("凭证图片内容校验失败，请上传有效的 jpg/jpeg/png/gif/bmp 图片");
         }
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         String relativePath = PATH_PREFIX + userId + "/" + fileName;
@@ -224,11 +225,11 @@ public class RefundProofStorage {
         String name = originalFilename.trim();
         int idx = name.lastIndexOf('.');
         if (idx < 0 || idx == name.length() - 1) {
-            throw new BusinessException("仅支持 jpg/jpeg/png/gif/bmp/webp 图片");
+            throw new BusinessException("仅支持 jpg/jpeg/png/gif/bmp 图片");
         }
         String ext = name.substring(idx + 1).toLowerCase(Locale.ROOT);
         if (!EXT_PATTERN.matcher(ext).matches()) {
-            throw new BusinessException("仅支持 jpg/jpeg/png/gif/bmp/webp 图片");
+            throw new BusinessException("仅支持 jpg/jpeg/png/gif/bmp 图片");
         }
         return ext;
     }
@@ -239,9 +240,6 @@ public class RefundProofStorage {
     private boolean verifyImageContent(String ext, byte[] content) {
         if (!matchesImageMagic(ext, content)) {
             return false;
-        }
-        if ("webp".equals(ext)) {
-            return verifyWebpStructure(content);
         }
         String expectedFormat = expectedImageIoFormat(ext);
         if (expectedFormat == null) {
@@ -302,26 +300,6 @@ public class RefundProofStorage {
     }
 
     /**
-     * WebP 结构校验：RIFF 头 + 文件长度与 RIFF size 一致 + 首块为 VP8 / VP8L / VP8X
-     */
-    private boolean verifyWebpStructure(byte[] content) {
-        if (content == null || content.length < 20) {
-            return false;
-        }
-        long riffSize = (content[4] & 0xFFL)
-                | ((content[5] & 0xFFL) << 8)
-                | ((content[6] & 0xFFL) << 16)
-                | ((content[7] & 0xFFL) << 24);
-        // RIFF size 表示除前 8 字节外的文件长度，允许少量尾随填充但不得超过实际内容
-        if (riffSize < 12 || riffSize + 8 > content.length) {
-            return false;
-        }
-        boolean vp8 = content[12] == 'V' && content[13] == 'P' && content[14] == '8'
-                && (content[15] == ' ' || content[15] == 'L' || content[15] == 'X');
-        return vp8;
-    }
-
-    /**
      * 校验真实图片内容（魔数）与扩展名匹配
      */
     private boolean matchesImageMagic(String ext, byte[] content) {
@@ -339,10 +317,6 @@ public class RefundProofStorage {
                         && content[3] == '8' && (content[4] == '7' || content[4] == '9') && content[5] == 'a';
             case "bmp":
                 return content.length >= 2 && content[0] == 'B' && content[1] == 'M';
-            case "webp":
-                return content.length >= 12 && content[0] == 'R' && content[1] == 'I' && content[2] == 'F'
-                        && content[3] == 'F' && content[8] == 'W' && content[9] == 'E'
-                        && content[10] == 'B' && content[11] == 'P';
             default:
                 return false;
         }
