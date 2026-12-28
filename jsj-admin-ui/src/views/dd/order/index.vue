@@ -177,7 +177,7 @@
             </el-descriptions-item>
             <el-descriptions-item label="商品总数量">{{ order.totalQuantity ?? 0 }}</el-descriptions-item>
             <el-descriptions-item label="预计提货日期">{{ order.pickupDate || '—' }}</el-descriptions-item>
-            <el-descriptions-item label="提货码">{{ order.pickupCode || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="提货码（脱敏）">{{ order.pickupCode || '—' }}</el-descriptions-item>
             <el-descriptions-item label="下单时间">{{ order.createTime ? parseTime(order.createTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="订单备注" :span="2">{{ order.remark || '无' }}</el-descriptions-item>
             <el-descriptions-item label="取消原因" :span="2" v-if="order.cancelReason || order.cancelTime">
@@ -258,6 +258,7 @@
             <el-descriptions-item label="发货时间">{{ order.deliveryTime ? parseTime(order.deliveryTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="自提点收货时间">{{ order.receiveTime ? parseTime(order.receiveTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="完成时间">{{ order.finishTime ? parseTime(order.finishTime) : '—' }}</el-descriptions-item>
+            <el-descriptions-item label="核销时间">{{ order.verifyTime ? parseTime(order.verifyTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="取消时间">{{ order.cancelTime ? parseTime(order.cancelTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="更新时间" :span="2">{{ order.updateTime ? parseTime(order.updateTime) : '—' }}</el-descriptions-item>
           </el-descriptions>

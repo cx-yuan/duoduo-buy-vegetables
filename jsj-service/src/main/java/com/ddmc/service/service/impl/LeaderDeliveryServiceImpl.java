@@ -18,6 +18,7 @@ import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
 import com.ddmc.service.mapper.DdPickupPointMapper;
+import com.ddmc.service.mapper.DdPickupVerifyLogMapper;
 import com.ddmc.service.mapper.UserMapper;
 import com.ddmc.service.mapper.UserSensitiveInfoMapper;
 import com.ddmc.service.model.DdDeliveryBatch;
@@ -26,6 +27,7 @@ import com.ddmc.service.model.DdLeader;
 import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
 import com.ddmc.service.model.DdPickupPoint;
+import com.ddmc.service.model.DdPickupVerifyLog;
 import com.ddmc.service.model.User;
 import com.ddmc.service.model.UserSensitiveInfo;
 import com.ddmc.service.service.ILeaderDeliveryService;
@@ -82,6 +84,8 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
     private DdOrderMapper ddOrderMapper;
     @Resource
     private DdOrderItemMapper ddOrderItemMapper;
+    @Resource
+    private DdPickupVerifyLogMapper ddPickupVerifyLogMapper;
     @Resource
     private DdPickupPointMapper ddPickupPointMapper;
     @Resource
@@ -365,8 +369,18 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
         vo.setPickupContactName(order.getPickupContactName());
         vo.setPickupContactPhone(order.getPickupContactPhone());
         vo.setPickupDate(formatPickupDate(order.getPickupDate()));
-        // 仅待自提/已完成订单展示提货码
-        vo.setPickupCode(OrderConstants.canShowPickupCode(order.getOrderStatus()) ? order.getPickupCode() : null);
+        // 团长端普通查询不返回完整提货码（消费者核销凭证），仅已完成订单展示真实核销时间
+        vo.setPickupCode(null);
+        if (OrderConstants.isCompleted(order.getOrderStatus())) {
+            vo.setVerified(Boolean.TRUE);
+            DdPickupVerifyLog verifyLog = ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
+                    .eq(DdPickupVerifyLog::getOrderId, order.getId())
+                    .last("limit 1"));
+            vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
+        } else {
+            vo.setVerified(Boolean.FALSE);
+            vo.setVerifyTime(null);
+        }
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());

@@ -112,10 +112,6 @@
             </el-descriptions-item>
             <el-descriptions-item label="商品总数量">{{ order.totalQuantity ?? 0 }}</el-descriptions-item>
             <el-descriptions-item label="预计提货日期">{{ order.pickupDate || '—' }}</el-descriptions-item>
-            <el-descriptions-item label="提货码" :span="2">
-              <span v-if="order.pickupCode" class="pickup-code">{{ order.pickupCode }}</span>
-              <span v-else>—</span>
-            </el-descriptions-item>
             <el-descriptions-item label="下单时间">{{ order.createTime ? parseTime(order.createTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="订单备注">{{ order.remark || '无' }}</el-descriptions-item>
           </el-descriptions>
@@ -187,6 +183,7 @@
             <el-descriptions-item label="发货时间">{{ order.deliveryTime ? parseTime(order.deliveryTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="收货时间">{{ order.receiveTime ? parseTime(order.receiveTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="完成时间">{{ order.finishTime ? parseTime(order.finishTime) : '—' }}</el-descriptions-item>
+            <el-descriptions-item label="核销时间">{{ order.verifyTime ? parseTime(order.verifyTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="下单时间">{{ order.createTime ? parseTime(order.createTime) : '—' }}</el-descriptions-item>
           </el-descriptions>
 
@@ -357,13 +354,6 @@ getList()
 
 .dd-leader-order-drawer .detail-section-title:first-child {
   margin-top: 0;
-}
-
-.dd-leader-order-drawer .pickup-code {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  color: var(--el-color-success);
 }
 
 .dd-leader-order-drawer .goods-thumb {

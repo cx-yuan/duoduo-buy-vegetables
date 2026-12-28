@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdPickupVerifyLogMapper">
+
+    <!-- 提货码脱敏展示（保留前2位与后2位） -->
+    <sql id="maskedPickupCode">
+        CONCAT(LEFT(v.pickup_code, 2), '****', RIGHT(v.pickup_code, 2))
+    </sql>
+
+    <!-- 按订单ID查询核销记录（包含逻辑删除记录，与 uk_pickup_verify_order 唯一索引语义一致） -->
+    <select id="selectByOrderId" resultType="com.ddmc.service.model.DdPickupVerifyLog">
+        SELECT *
+        FROM dd_pickup_verify_log
+        WHERE order_id = #{orderId}
+        LIMIT 1
+    </select>
+
+    <!-- 团长端核销记录列表（仅本人所属自提点，提货码脱敏） -->
+    <select id="selectLeaderVerifyLogList" resultType="com.ddmc.service.dto.verify.LeaderVerifyLogListVo">
+        SELECT v.id AS log_id,
+               v.order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               s.phone AS consumer_phone,
+               v.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               o.total_quantity,
+               o.paid_amount_cent,
+               <include refid="maskedPickupCode"/> AS pickup_code_masked,
+               v.verify_time,
+               v.leader_id,
+               l.leader_name
+        FROM dd_pickup_verify_log v
+        JOIN dd_order o ON o.id = v.order_id AND o.is_delete = 0
+        JOIN dd_pickup_point p ON p.id = v.pickup_point_id AND p.is_delete = 0 AND p.leader_id = #{leaderId}
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        LEFT JOIN user_sensitive_info s ON s.user_id = o.user_id AND s.is_delete = 0
+        LEFT JOIN dd_leader l ON l.id = v.leader_id
+        <where>
+            v.is_delete = 0
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.pickupPointId != null">
+                AND v.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.verifyDate != null and query.verifyDate != ''">
+                AND v.verify_time &gt;= #{query.verifyDate}
+                AND v.verify_time &lt; DATE_ADD(#{query.verifyDate}, INTERVAL 1 DAY)
+            </if>
+        </where>
+        ORDER BY v.verify_time DESC, v.id DESC
+    </select>
+
+    <!-- 团长端核销记录基础信息（校验记录所属自提点为当前团长，提货码脱敏） -->
+    <select id="selectLeaderVerifyLogDetail" resultType="com.ddmc.service.dto.verify.LeaderVerifyLogDetailVo">
+        SELECT v.id AS log_id,
+               v.order_id,
+               o.order_no,
+               <include refid="maskedPickupCode"/> AS pickup_code_masked,
+               v.verify_time,
+               v.leader_id,
+               l.leader_name
+        FROM dd_pickup_verify_log v
+        JOIN dd_order o ON o.id = v.order_id AND o.is_delete = 0
+        JOIN dd_pickup_point p ON p.id = v.pickup_point_id AND p.is_delete = 0 AND p.leader_id = #{leaderId}
+        LEFT JOIN dd_leader l ON l.id = v.leader_id
+        WHERE v.id = #{logId}
+          AND v.is_delete = 0
+    </select>
+
+    <!-- 后台核销记录列表（订单编号/消费者/自提点/核销团长/核销时间范围，提货码脱敏） -->
+    <select id="selectAdminVerifyLogList" resultType="com.ddmc.service.dto.verify.AdminVerifyLogListVo">
+        SELECT v.id AS log_id,
+               v.order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               v.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               v.leader_id,
+               l.leader_name,
+               o.total_quantity,
+               o.paid_amount_cent,
+               <include refid="maskedPickupCode"/> AS pickup_code_masked,
+               v.verify_time
+        FROM dd_pickup_verify_log v
+        JOIN dd_order o ON o.id = v.order_id AND o.is_delete = 0
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        LEFT JOIN dd_pickup_point p ON p.id = v.pickup_point_id AND p.is_delete = 0
+        LEFT JOIN dd_leader l ON l.id = v.leader_id
+        <where>
+            v.is_delete = 0
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.userId != null">
+                AND o.user_id = #{query.userId}
+            </if>
+            <if test="query.pickupPointId != null">
+                AND v.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.leaderId != null">
+                AND v.leader_id = #{query.leaderId}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND v.verify_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND v.verify_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY v.verify_time DESC, v.id DESC
+    </select>
+
+    <!-- 后台核销记录基础信息（含核销团长信息，提货码脱敏） -->
+    <select id="selectAdminVerifyLogDetail" resultType="com.ddmc.service.dto.verify.AdminVerifyLogDetailVo">
+        SELECT v.id AS log_id,
+               v.order_id,
+               o.order_no,
+               <include refid="maskedPickupCode"/> AS pickup_code_masked,
+               v.verify_time,
+               v.leader_id,
+               l.leader_name,
+               l.phone AS leader_phone,
+               u.user_name AS leader_user_name
+        FROM dd_pickup_verify_log v
+        JOIN dd_order o ON o.id = v.order_id AND o.is_delete = 0
+        LEFT JOIN dd_leader l ON l.id = v.leader_id
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE v.id = #{logId}
+          AND v.is_delete = 0
+    </select>
+
+</mapper>

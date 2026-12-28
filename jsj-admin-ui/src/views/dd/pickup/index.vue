@@ -126,7 +126,7 @@
               <el-select v-model="form.leaderId" placeholder="请选择团长" filterable style="width: 100%">
                 <el-option v-for="item in leaderOptions" :key="item.id" :label="leaderOptionLabel(item)" :value="item.id" />
               </el-select>
-              <div class="tip">负责人通过真实团长数据选择；新增、启用或变更负责人时要求团长及后台账号有效；存在未完成订单时不允许变更负责人</div>
+              <div class="tip">负责人通过真实团长数据选择；新增、启用或变更负责人时要求团长及后台账号有效；存在未完成订单时不允许变更负责人，也不允许修改省、市、区及详细提货地址</div>
             </el-form-item>
           </el-col>
           <el-col :span="12">

@@ -10,14 +10,17 @@ import com.ddmc.service.dto.order.OrderDetailVo;
 import com.ddmc.service.dto.order.OrderItemVo;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
+import com.ddmc.service.mapper.DdPickupVerifyLogMapper;
 import com.ddmc.service.mapper.UserMapper;
 import com.ddmc.service.mapper.UserSensitiveInfoMapper;
 import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
+import com.ddmc.service.model.DdPickupVerifyLog;
 import com.ddmc.service.model.User;
 import com.ddmc.service.model.UserSensitiveInfo;
 import com.ddmc.service.service.IOrderManageService;
 import com.ddmc.service.support.OrderConstants;
+import com.ddmc.service.support.PickupCodeSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,6 +50,8 @@ public class OrderManageServiceImpl implements IOrderManageService {
     private UserMapper userMapper;
     @Resource
     private UserSensitiveInfoMapper userSensitiveInfoMapper;
+    @Resource
+    private DdPickupVerifyLogMapper ddPickupVerifyLogMapper;
 
     @Override
     public List<AdminOrderListVo> selectOrderList(AdminOrderListQuery query) {
@@ -137,7 +142,14 @@ public class OrderManageServiceImpl implements IOrderManageService {
         vo.setPickupContactPhone(order.getPickupContactPhone());
         String pickupDateText = formatPickupDate(order.getPickupDate());
         vo.setPickupDate(pickupDateText);
-        vo.setPickupCode(order.getPickupCode());
+        // 后台普通订单查询不展示未核销的完整提货码，统一脱敏展示
+        vo.setPickupCode(PickupCodeSupport.mask(order.getPickupCode()));
+        // 已完成订单展示真实核销时间（来自 dd_pickup_verify_log）
+        DdPickupVerifyLog verifyLog = ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
+                .eq(DdPickupVerifyLog::getOrderId, order.getId())
+                .last("limit 1"));
+        vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
+        vo.setVerified(verifyLog != null);
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());

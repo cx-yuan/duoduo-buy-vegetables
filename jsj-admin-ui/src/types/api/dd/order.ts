@@ -64,6 +64,8 @@ export interface AdminOrderDetailInner {
   pickupContactPhone?: string
   pickupDate?: string
   pickupCode?: string
+  verified?: boolean
+  verifyTime?: string
   remark?: string
   cancelReason?: string
   payTime?: string

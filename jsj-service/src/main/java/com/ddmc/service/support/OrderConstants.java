@@ -156,10 +156,25 @@ public final class OrderConstants {
     }
 
     /**
-     * 消费者是否可查看有效提货码：仅待自提/已完成订单展示提货码
+     * 消费者是否可查看完整有效提货码：仅本人已支付且处于待自提(3)的有效订单可查看；
+     * 待支付、待配送、配送中、已完成、已取消、已退款均不返回有效提货码
      */
-    public static boolean canShowPickupCode(Integer orderStatus) {
-        return orderStatus != null
-                && (orderStatus == ORDER_STATUS_PENDING_PICKUP || orderStatus == ORDER_STATUS_COMPLETED);
+    public static boolean canShowPickupCode(Integer orderStatus, Integer payStatus) {
+        return orderStatus != null && orderStatus == ORDER_STATUS_PENDING_PICKUP
+                && payStatus != null && payStatus == PAY_STATUS_PAID;
+    }
+
+    /**
+     * 是否可核销：已支付且待自提
+     */
+    public static boolean canVerifyPickup(Integer orderStatus, Integer payStatus) {
+        return canShowPickupCode(orderStatus, payStatus);
+    }
+
+    /**
+     * 是否已完成（已提货核销）
+     */
+    public static boolean isCompleted(Integer orderStatus) {
+        return orderStatus != null && orderStatus == ORDER_STATUS_COMPLETED;
     }
 }

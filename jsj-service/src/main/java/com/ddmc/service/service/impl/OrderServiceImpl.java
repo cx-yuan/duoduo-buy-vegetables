@@ -24,6 +24,7 @@ import com.ddmc.service.mapper.DdLeaderMapper;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
 import com.ddmc.service.mapper.DdPickupPointMapper;
+import com.ddmc.service.mapper.DdPickupVerifyLogMapper;
 import com.ddmc.service.mapper.DdProductCategoryMapper;
 import com.ddmc.service.mapper.DdProductSkuMapper;
 import com.ddmc.service.mapper.DdProductSpuMapper;
@@ -33,6 +34,7 @@ import com.ddmc.service.model.DdCartItem;
 import com.ddmc.service.model.DdLeader;
 import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
+import com.ddmc.service.model.DdPickupVerifyLog;
 import com.ddmc.service.model.DdPickupPoint;
 import com.ddmc.service.model.DdProductCategory;
 import com.ddmc.service.model.DdProductImage;
@@ -129,6 +131,8 @@ public class OrderServiceImpl implements IOrderService {
     private DdOrderMapper ddOrderMapper;
     @Resource
     private DdOrderItemMapper ddOrderItemMapper;
+    @Resource
+    private DdPickupVerifyLogMapper ddPickupVerifyLogMapper;
     @Resource
     private DdCartItemMapper ddCartItemMapper;
     @Resource
@@ -1208,8 +1212,17 @@ public class OrderServiceImpl implements IOrderService {
         vo.setPickupContactPhone(order.getPickupContactPhone());
         String pickupDateText = formatPickupDate(order.getPickupDate());
         vo.setPickupDate(pickupDateText);
-        // 仅待自提/已完成订单展示有效提货码；待支付、待配送、配送中、已取消/已退款不返回提货码
-        vo.setPickupCode(OrderConstants.canShowPickupCode(order.getOrderStatus()) ? order.getPickupCode() : null);
+        // 仅本人已支付且待自提的有效订单返回完整提货码；已完成/待支付/待配送/配送中/已取消/已退款均不返回有效提货码
+        boolean canShowCode = OrderConstants.canShowPickupCode(order.getOrderStatus(), order.getPayStatus());
+        vo.setPickupCode(canShowCode ? order.getPickupCode() : null);
+        // 核销结果与核销时间来自真实核销记录，前端不得自行模拟
+        if (OrderConstants.isCompleted(order.getOrderStatus())) {
+            vo.setVerified(Boolean.TRUE);
+            vo.setVerifyTime(loadVerifyTime(order.getId()));
+        } else {
+            vo.setVerified(Boolean.FALSE);
+            vo.setVerifyTime(null);
+        }
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());
@@ -1233,6 +1246,19 @@ public class OrderServiceImpl implements IOrderService {
         }
         vo.setItems(itemVos);
         return vo;
+    }
+
+    /**
+     * 查询订单真实核销时间（dd_pickup_verify_log，uk_pickup_verify_order 唯一）
+     */
+    private Date loadVerifyTime(Long orderId) {
+        if (orderId == null) {
+            return null;
+        }
+        DdPickupVerifyLog log = ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
+                .eq(DdPickupVerifyLog::getOrderId, orderId)
+                .last("limit 1"));
+        return log == null ? null : log.getVerifyTime();
     }
 
     private LocalDate nextPickupDate() {

@@ -241,7 +241,9 @@ import {
   loadPendingOrderRequest,
   savePendingOrderRequest,
   clearPendingOrderRequest,
-  resolvePendingOrderUserId
+  resolvePendingOrderUserId,
+  classifyOrderSubmitError,
+  ORDER_SUBMIT_ERROR
 } from '@/utils/order'
 
 const userStore = useUserStore()
@@ -430,14 +432,13 @@ const handleSubmit = async () => {
     clearPendingRequest()
     uni.redirectTo({ url: '/pages/order/pay?orderId=' + orderId })
   } catch (e) {
-    const hasBizCode = e && e.code !== undefined && e.code !== null
-    const statusCode = e && e.statusCode !== undefined && e.statusCode !== null ? Number(e.statusCode) : 0
-    const bizCode = hasBizCode ? Number(e.code) : 0
-    if (bizCode === 401 || statusCode === 401) {
+    // 明确区分业务拒绝 / 需要重新确认 / 网络故障 / 结果未知 / 登录失效，避免普通业务异常被误判为待确认请求
+    const errorCategory = classifyOrderSubmitError(e)
+    if (errorCategory === ORDER_SUBMIT_ERROR.UNAUTHORIZED) {
       // 登录失效：保留原请求标识与原始内容，request.js 已跳转登录页，重新登录后可从原入口恢复
       return
     }
-    if (bizCode === 409) {
+    if (errorCategory === ORDER_SUBMIT_ERROR.CONFIRM_REQUIRED) {
       // 订单信息变化（价格/数量/自提点/提货日期/地址等）：服务端未创建订单，清除暂存并重新确认
       clearPendingRequest()
       clientRequestId.value = generateRequestId()
@@ -449,14 +450,21 @@ const handleSubmit = async () => {
           loadPreview(false)
         }
       })
-    } else if (hasBizCode && bizCode !== 500 && e.msg && e.msg !== '服务器内部错误') {
-      // 明确业务失败（库存不足、商品失效、账号异常等）：服务端未创建订单，清除暂存并刷新
+    } else if (errorCategory === ORDER_SUBMIT_ERROR.BUSINESS_REJECTED) {
+      // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，清除暂存并刷新
       clearPendingRequest()
       clientRequestId.value = generateRequestId()
-      uni.showToast({ title: e.msg, icon: 'none' })
+      uni.showToast({ title: (e && e.msg) || '订单提交失败，请稍后重试', icon: 'none' })
       loadPreview(false)
+    } else if (errorCategory === ORDER_SUBMIT_ERROR.NETWORK_FAILURE) {
+      // 网络故障：请求可能未到达服务端，保留原请求标识与原始内容，安全重试不会重复下单
+      uni.showModal({
+        title: '网络异常，订单未提交成功',
+        content: '已保留本次请求标识与原始提交内容，请检查网络后点击“重试提交订单”，系统按请求标识幂等处理，不会重复下单。',
+        showCancel: false
+      })
     } else {
-      // 网络异常/超时/HTTP异常/服务端异常：保留原请求标识与原始内容，安全重试，避免重复下单
+      // 结果未知（超时/HTTP 5xx/服务端异常/响应异常）：保留原请求标识与原始内容，安全重试，避免重复下单
       uni.showModal({
         title: '提交结果未确认',
         content: '已保留本次请求标识与原始提交内容，请点击“重试提交订单”安全重试，系统不会重复下单。',

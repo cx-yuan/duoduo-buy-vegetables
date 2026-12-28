@@ -183,6 +183,18 @@ public class PickupPointManageServiceImpl implements IPickupPointManageService {
                 throw new BusinessException("该自提点存在未完成订单，不允许变更负责人");
             }
         }
+        // 存在未完成订单的自提点不允许修改省、市、区及详细提货地址（已持有团长行→自提点行锁，与下单/编辑串行）
+        // 历史订单继续保留下单时地址快照，不随自提点地址变更而修改
+        boolean addressChanged = !Objects.equals(normalizeText(existing.getProvince()), province)
+                || !Objects.equals(normalizeText(existing.getCity()), city)
+                || !Objects.equals(normalizeText(existing.getDistrict()), district)
+                || !Objects.equals(normalizeText(existing.getAddress()), address);
+        if (addressChanged) {
+            long pendingOrders = ddPickupPointMapper.countPendingOrdersByPoint(existing.getId());
+            if (pendingOrders > 0) {
+                throw new BusinessException("该自提点存在未完成订单，不允许修改提货地址（省、市、区及详细地址）");
+            }
+        }
         // 启用中的自提点或变更负责人时，关联团长及后台账号必须有效
         if (Objects.equals(existing.getStatus(), STATUS_ENABLED) || leaderChanged) {
             requireLeaderValid(lockedLeader);

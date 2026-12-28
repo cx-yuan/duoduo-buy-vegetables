@@ -78,8 +78,15 @@ public class OrderDetailVo implements Serializable {
     @ApiModelProperty(value = "预计提货日期（yyyy-MM-dd）")
     private String pickupDate;
 
-    @ApiModelProperty(value = "提货码（本阶段不生成，可为空）")
+    @ApiModelProperty(value = "提货码（仅待自提且已支付订单返回完整提货码，其余状态为空）")
     private String pickupCode;
+
+    @ApiModelProperty(value = "是否已提货核销（已完成订单为true）")
+    private Boolean verified;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @ApiModelProperty(value = "核销时间（来自真实核销记录 dd_pickup_verify_log）")
+    private Date verifyTime;
 
     @ApiModelProperty(value = "订单备注")
     private String remark;

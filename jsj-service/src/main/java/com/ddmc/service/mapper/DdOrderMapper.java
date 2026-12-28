@@ -47,6 +47,21 @@ public interface DdOrderMapper extends BaseMapper<DdOrder> {
     List<DdOrder> lockByIds(@Param("orderIds") List<Long> orderIds);
 
     /**
+     * 按订单ID加行锁读取订单（提货核销统一锁顺序：dd_leader -> dd_pickup_point -> dd_order）
+     */
+    DdOrder lockById(@Param("orderId") Long orderId);
+
+    /**
+     * 按提货码查询订单（dd_order.uk_order_pickup_code 唯一索引）
+     */
+    DdOrder selectByPickupCode(@Param("pickupCode") String pickupCode);
+
+    /**
+     * 统计订单关联配送批次已确认收货的数量（核销前校验订单已到货）
+     */
+    int countReceivedBatchByOrderId(@Param("orderId") Long orderId);
+
+    /**
      * 统计提货码占用数量（包含已逻辑删除记录，与 uk_order_pickup_code 唯一索引语义一致）
      */
     int countByPickupCode(@Param("pickupCode") String pickupCode, @Param("excludeOrderId") Long excludeOrderId);

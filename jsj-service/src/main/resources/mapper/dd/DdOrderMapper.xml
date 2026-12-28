@@ -85,6 +85,35 @@
         FOR UPDATE
     </select>
 
+    <!-- 按订单ID加行锁读取订单（提货核销统一锁顺序：dd_leader -> dd_pickup_point -> dd_order） -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdOrder">
+        SELECT *
+        FROM dd_order
+        WHERE id = #{orderId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 按提货码查询订单（uk_order_pickup_code 唯一索引） -->
+    <select id="selectByPickupCode" resultType="com.ddmc.service.model.DdOrder">
+        SELECT *
+        FROM dd_order
+        WHERE pickup_code = #{pickupCode}
+          AND is_delete = 0
+        LIMIT 1
+    </select>
+
+    <!-- 统计订单关联配送批次已确认收货的数量（核销前校验订单已到货） -->
+    <select id="countReceivedBatchByOrderId" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_delivery_batch_order bo
+        JOIN dd_delivery_batch b ON b.id = bo.batch_id
+                              AND b.is_delete = 0
+                              AND b.status = 2
+        WHERE bo.order_id = #{orderId}
+          AND bo.is_delete = 0
+    </select>
+
     <!-- 统计提货码占用数量（包含已逻辑删除记录，与 uk_order_pickup_code 唯一索引语义一致） -->
     <select id="countByPickupCode" resultType="java.lang.Integer">
         SELECT COUNT(1)

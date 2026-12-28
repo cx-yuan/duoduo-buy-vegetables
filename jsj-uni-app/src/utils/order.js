@@ -36,12 +36,56 @@ export function isPendingPayOrder(order) {
 }
 
 /**
- * 提货码仅对「待自提 / 已完成」订单展示（与后端 OrderConstants.canShowPickupCode 保持一致）
+ * 完整提货码仅对本人已支付且「待自提」的有效订单展示（与后端 OrderConstants.canShowPickupCode 保持一致）；
+ * 已完成订单不再展示可使用的完整提货码，改为展示已提货及核销时间
  */
 export function canShowPickupCode(order) {
   if (!order) return false
-  const status = Number(order.orderStatus)
-  return status === 3 || status === 4
+  return Number(order.orderStatus) === 3 && Number(order.payStatus) === 1
+}
+
+/**
+ * 订单提交异常分类（明确区分：登录失效、需要重新确认、业务拒绝、网络故障、结果未知）
+ */
+export const ORDER_SUBMIT_ERROR = {
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  CONFIRM_REQUIRED: 'CONFIRM_REQUIRED',
+  BUSINESS_REJECTED: 'BUSINESS_REJECTED',
+  NETWORK_FAILURE: 'NETWORK_FAILURE',
+  RESULT_UNKNOWN: 'RESULT_UNKNOWN'
+}
+
+export function classifyOrderSubmitError(e) {
+  if (!e) return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
+  const hasBizCode = e.code !== undefined && e.code !== null && e.code !== ''
+  const bizCode = hasBizCode ? Number(e.code) : 0
+  const statusCode = e.statusCode !== undefined && e.statusCode !== null ? Number(e.statusCode) : 0
+  // 登录失效
+  if (bizCode === 401 || statusCode === 401) {
+    return ORDER_SUBMIT_ERROR.UNAUTHORIZED
+  }
+  // 需要重新确认（服务端明确返回信息变化，未创建订单）
+  if (bizCode === 409) {
+    return ORDER_SUBMIT_ERROR.CONFIRM_REQUIRED
+  }
+  // 服务端返回业务响应：500 或通用内部错误提示视为结果未知；其余明确业务错误码视为业务拒绝（未创建订单）
+  if (hasBizCode) {
+    const msg = e.msg || ''
+    if (bizCode === 500 || msg === '服务器内部错误') {
+      return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
+    }
+    return ORDER_SUBMIT_ERROR.BUSINESS_REJECTED
+  }
+  // HTTP 层异常：5xx 结果未知；4xx 明确业务拒绝
+  if (statusCode) {
+    return statusCode >= 500 ? ORDER_SUBMIT_ERROR.RESULT_UNKNOWN : ORDER_SUBMIT_ERROR.BUSINESS_REJECTED
+  }
+  // 网络层异常：超时视为结果未知；其余网络失败（未连通/域名解析失败等）归类为网络故障
+  const errMsg = typeof e.errMsg === 'string' ? e.errMsg.toLowerCase() : ''
+  if (errMsg) {
+    return errMsg.includes('timeout') ? ORDER_SUBMIT_ERROR.RESULT_UNKNOWN : ORDER_SUBMIT_ERROR.NETWORK_FAILURE
+  }
+  return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
 }
 
 // ==================== 未确认订单请求的本地暂存与恢复 ====================

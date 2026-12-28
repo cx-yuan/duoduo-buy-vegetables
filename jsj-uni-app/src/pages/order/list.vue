@@ -110,6 +110,10 @@
               <view class="action-btn plain" @click="goDetail(order)">查看详情</view>
               <view class="action-btn primary" @click="goPay(order)">去支付</view>
             </template>
+            <template v-else-if="Number(order.orderStatus) === 3">
+              <view class="action-btn plain" @click="goDetail(order)">查看详情</view>
+              <view class="action-btn primary" @click="goDetail(order)">查看提货信息</view>
+            </template>
             <view v-else class="action-btn plain" @click="goDetail(order)">查看详情</view>
           </view>
         </view>

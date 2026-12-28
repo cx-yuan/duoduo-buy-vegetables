@@ -24,6 +24,79 @@
         </view>
       </view>
 
+      <!-- 提货信息卡片：待自提展示完整提货码与领取指引；已完成展示已提货及核销时间（不展示完整提货码） -->
+      <view class="card pickup-info-card" v-if="canShowPickupCode(detail)">
+        <view class="pickup-info-head">
+          <text class="card-title">提货信息</text>
+          <text class="pickup-status-tag">待自提</text>
+        </view>
+        <view class="pickup-code-box">
+          <text class="pickup-code-label">提货码</text>
+          <text class="pickup-code-value">{{ detail.pickupCode || '—' }}</text>
+          <view class="copy-btn" v-if="detail.pickupCode" @click="copyPickupCode">复制提货码</view>
+        </view>
+        <text class="pickup-tip">请到所属自提点出示提货码领取商品</text>
+        <view class="info-row">
+          <text class="info-label">自提点名称</text>
+          <text class="info-value strong">{{ detail.pickupPointName || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">自提点地址</text>
+          <text class="info-value">{{ detail.pickupPointAddress || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">联系人</text>
+          <text class="info-value">{{ detail.pickupContactName || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">联系电话</text>
+          <text class="info-value">{{ detail.pickupContactPhone || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">预计提货日期</text>
+          <text class="info-value strong">{{ detail.pickupDate || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">商品总数量</text>
+          <text class="info-value">{{ detail.totalQuantity || 0 }} 件</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">到货时间</text>
+          <text class="info-value">{{ detail.receiveTime ? formatTime(detail.receiveTime) : '—' }}</text>
+        </view>
+      </view>
+      <view class="card pickup-info-card done" v-else-if="detail.orderStatus === 4">
+        <view class="pickup-info-head">
+          <text class="card-title">提货信息</text>
+          <text class="pickup-status-tag done">已提货</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">提货状态</text>
+          <text class="info-value strong">已提货完成</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">核销时间</text>
+          <text class="info-value strong">{{ detail.verifyTime ? formatTime(detail.verifyTime) : '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">自提点名称</text>
+          <text class="info-value">{{ detail.pickupPointName || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">自提点地址</text>
+          <text class="info-value">{{ detail.pickupPointAddress || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">预计提货日期</text>
+          <text class="info-value">{{ detail.pickupDate || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">商品总数量</text>
+          <text class="info-value">{{ detail.totalQuantity || 0 }} 件</text>
+        </view>
+        <text class="pickup-tip done">订单已提货完成，原提货码已失效，不再展示完整提货码</text>
+      </view>
+
       <!-- 自提点快照 -->
       <view class="card">
         <text class="card-title">自提点信息</text>
@@ -46,10 +119,6 @@
         <view class="info-row">
           <text class="info-label">预计提货日期</text>
           <text class="info-value strong">{{ detail.pickupDate || '—' }}</text>
-        </view>
-        <view class="info-row" v-if="canShowPickupCode(detail) && detail.pickupCode">
-          <text class="info-label">提货码</text>
-          <text class="info-value pickup-code">{{ detail.pickupCode }}</text>
         </view>
       </view>
 
@@ -137,6 +206,15 @@
         <view class="info-row" v-if="detail.cancelReason">
           <text class="info-label">取消原因</text>
           <text class="info-value">{{ detail.cancelReason }}</text>
+        </view>
+      </view>
+
+      <!-- 后续服务入口位置（商品评价/售后暂未开放，仅保留入口位置） -->
+      <view class="card service-placeholder-card" v-if="detail.orderStatus === 4">
+        <text class="card-title">后续服务</text>
+        <view class="service-placeholder-row">
+          <view class="service-btn disabled">商品评价（即将开放）</view>
+          <view class="service-btn disabled">申请售后（即将开放）</view>
         </view>
       </view>
 
@@ -233,6 +311,16 @@ const handleCancel = () => {
 
 const goPay = () => {
   uni.navigateTo({ url: '/pages/order/pay?orderId=' + orderId.value })
+}
+
+const copyPickupCode = () => {
+  if (!detail.value || !detail.value.pickupCode) return
+  uni.setClipboardData({
+    data: detail.value.pickupCode,
+    success: () => {
+      uni.showToast({ title: '提货码已复制', icon: 'none' })
+    }
+  })
 }
 
 const goHome = () => {
@@ -404,11 +492,107 @@ onShow(() => {
   font-weight: 600;
 }
 
-.info-value.pickup-code {
-  font-size: 34rpx;
+.pickup-info-card {
+  border-color: #bfe3cd;
+  background-color: #f7fcf9;
+}
+
+.pickup-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.pickup-info-head .card-title {
+  margin-bottom: 0;
+}
+
+.pickup-status-tag {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #1f8a4c;
+  background-color: #e6f5ec;
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+}
+
+.pickup-status-tag.done {
+  color: #5c6b62;
+  background-color: #eef2ef;
+}
+
+.pickup-code-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: #ffffff;
+  border: 1rpx dashed #7cc79a;
+  border-radius: 14rpx;
+  padding: 22rpx 16rpx 20rpx;
+}
+
+.pickup-code-label {
+  font-size: 24rpx;
+  color: #6b7a70;
+}
+
+.pickup-code-value {
+  margin-top: 8rpx;
+  font-size: 60rpx;
   font-weight: 700;
-  letter-spacing: 4rpx;
-  color: #22a05a;
+  letter-spacing: 12rpx;
+  color: #1f8a4c;
+  line-height: 1.2;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.copy-btn {
+  margin-top: 16rpx;
+  padding: 10rpx 36rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 30rpx;
+}
+
+.pickup-tip {
+  display: block;
+  margin: 16rpx 0 8rpx;
+  font-size: 24rpx;
+  color: #1f8a4c;
+  line-height: 1.5;
+}
+
+.pickup-tip.done {
+  color: #6b7a70;
+}
+
+.service-placeholder-card {
+  background-color: #ffffff;
+}
+
+.service-placeholder-row {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 6rpx;
+}
+
+.service-btn {
+  flex: 1;
+  height: 72rpx;
+  line-height: 72rpx;
+  text-align: center;
+  font-size: 24rpx;
+  border-radius: 36rpx;
+  border: 1rpx solid #e6efe8;
+  background-color: #f7f9f8;
+  color: #9aa8a0;
+}
+
+.service-btn.disabled {
+  color: #b8c5bc;
 }
 
 .goods-item {
