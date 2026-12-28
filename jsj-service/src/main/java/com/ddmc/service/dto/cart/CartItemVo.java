@@ -56,12 +56,14 @@ public class CartItemVo implements Serializable {
     @ApiModelProperty(value = "销售单位")
     private String unitName;
 
-    @ApiModelProperty(value = "当前最新售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "当前最新售价（分，字符串传输避免精度丢失）")
     private Long salePriceCent;
 
     @ApiModelProperty(value = "当前可售库存（库存未初始化或规格失效时为空）")
     private Integer stockQuantity;
 
+    @JsonSerialize(using = ToStringSerializer.class)
     @ApiModelProperty(value = "小计金额（分）= 最新售价 × 数量；规格失效无售价时为空")
     private Long subtotalCent;
 

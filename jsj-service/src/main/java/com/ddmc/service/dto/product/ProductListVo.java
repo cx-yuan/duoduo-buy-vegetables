@@ -45,10 +45,12 @@ public class ProductListVo implements Serializable {
     @ApiModelProperty(value = "封面图（展示图第一张）")
     private String coverImage;
 
-    @ApiModelProperty(value = "启用SKU最低售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最低售价（分，字符串传输避免精度丢失）")
     private Long priceMinCent;
 
-    @ApiModelProperty(value = "启用SKU最高售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最高售价（分，字符串传输避免精度丢失）")
     private Long priceMaxCent;
 
     @ApiModelProperty(value = "上下架状态：0草稿，1已上架，2已下架")

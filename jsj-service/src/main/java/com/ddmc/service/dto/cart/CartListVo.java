@@ -37,12 +37,14 @@ public class CartListVo implements Serializable {
     @ApiModelProperty(value = "有效且已勾选商品总数量")
     private Integer validCheckedQuantity = 0;
 
-    @ApiModelProperty(value = "有效且已勾选商品预估金额（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "有效且已勾选商品预估金额（分，字符串传输避免精度丢失）")
     private Long validCheckedAmountCent = 0L;
 
     @ApiModelProperty(value = "失效且已勾选商品数量（不参与有效结算）")
     private Integer invalidCheckedCount = 0;
 
+    @JsonSerialize(using = ToStringSerializer.class)
     @ApiModelProperty(value = "失效且已勾选商品预估金额（分，仅供参考，不参与有效结算）")
     private Long invalidCheckedAmountCent = 0L;
 

@@ -29,6 +29,7 @@ import com.ddmc.service.service.IDdProductSpecValueService;
 import com.ddmc.service.service.IDdProductSpuService;
 import com.ddmc.service.service.IDdProductStockService;
 import com.ddmc.service.support.MallCatalogSupport;
+import com.ddmc.service.support.MoneySupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -396,17 +397,38 @@ public class CartServiceImpl implements ICartService {
             }
 
             String invalidReason = resolveInvalidReason(sku, spu, stock, itemQuantity, validCategories);
+            Long price = itemVo.getSalePriceCent();
+            // 历史异常价格/金额不能导致整个购物车无法加载：仅标记该商品异常并禁止结算
+            boolean priceAbnormal = false;
+            Long subtotal = null;
+            if (price == null) {
+                if (sku != null) {
+                    priceAbnormal = true;
+                }
+            } else if (MoneySupport.isPriceAbnormal(price)) {
+                priceAbnormal = true;
+            } else {
+                try {
+                    subtotal = MoneySupport.multiply(price, itemQuantity);
+                } catch (BusinessException e) {
+                    priceAbnormal = true;
+                }
+            }
+            if (priceAbnormal && invalidReason == null) {
+                invalidReason = "商品价格异常";
+            }
+            if (priceAbnormal) {
+                // 异常价格不展示也不参与任何金额计算
+                itemVo.setSalePriceCent(null);
+            }
             boolean valid = invalidReason == null;
             boolean stockInsufficient = invalidReason != null
                     && invalidReason.startsWith(INVALID_REASON_STOCK_SHORT_PREFIX);
             itemVo.setValid(valid);
             itemVo.setStockInsufficient(stockInsufficient);
             itemVo.setInvalidReason(invalidReason);
-
-            Long price = itemVo.getSalePriceCent();
-            Long subtotal = price == null ? null : safeMultiply(price, itemQuantity);
-            itemVo.setSubtotalCent(subtotal);
-            long subtotalValue = subtotal == null ? 0L : subtotal;
+            itemVo.setSubtotalCent(priceAbnormal ? null : subtotal);
+            long subtotalValue = (priceAbnormal || subtotal == null) ? 0L : subtotal;
 
             totalQuantity += itemQuantity;
             if (!checked) {
@@ -414,13 +436,13 @@ public class CartServiceImpl implements ICartService {
             }
             if (valid && checked) {
                 validCheckedQuantity += itemQuantity;
-                validCheckedAmount = safeAdd(validCheckedAmount, subtotalValue);
+                validCheckedAmount = MoneySupport.add(validCheckedAmount, subtotalValue);
                 if (item.getId() != null) {
                     checkedValidItemIds.add(item.getId());
                 }
             } else if (!valid && checked) {
                 invalidCheckedCount++;
-                invalidCheckedAmount = safeAdd(invalidCheckedAmount, subtotalValue);
+                invalidCheckedAmount = MoneySupport.add(invalidCheckedAmount, subtotalValue);
             }
             vo.getItems().add(itemVo);
         }
@@ -514,33 +536,17 @@ public class CartServiceImpl implements ICartService {
     }
 
     /**
-     * 金额计算（分）：单价 × 数量使用精确乘法，溢出时明确提示，避免产生错误金额
+     * 金额计算（分）：统一委托 MoneySupport，保留精确乘法/加法及溢出校验
      */
     private long safeMultiply(Long price, int quantity) {
-        if (price == null) {
-            return 0L;
-        }
-        if (price < 0) {
-            throw new BusinessException("商品价格异常，暂不可结算");
-        }
-        try {
-            return Math.multiplyExact(price, (long) quantity);
-        } catch (ArithmeticException e) {
-            log.error("购物车金额计算溢出, price={}, quantity={}", price, quantity, e);
-            throw new BusinessException("商品金额计算异常，暂不可结算");
-        }
+        return MoneySupport.multiply(price, quantity);
     }
 
     /**
-     * 金额合计（分）：精确加法，溢出时明确提示
+     * 金额合计（分）：统一委托 MoneySupport，保留精确加法及溢出校验
      */
     private long safeAdd(long amount, long delta) {
-        try {
-            return Math.addExact(amount, delta);
-        } catch (ArithmeticException e) {
-            log.error("购物车金额合计溢出, amount={}, delta={}", amount, delta, e);
-            throw new BusinessException("购物车金额合计异常，暂不可结算");
-        }
+        return MoneySupport.add(amount, delta);
     }
 
     /**

@@ -26,6 +26,7 @@ export * from "./dd/leader";
 export * from "./dd/leaderApplication";
 export * from "./dd/banner";
 export * from "./dd/pickup";
+export * from "./dd/order";
 
 // monitor 模块
 export * from "./monitor/cache";

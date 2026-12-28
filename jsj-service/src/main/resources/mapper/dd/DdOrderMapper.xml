@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdOrderMapper">
+
+    <!-- 加行锁读取当前用户的订单（支付/取消互斥，校验归属） -->
+    <select id="lockByIdAndUserId" resultType="com.ddmc.service.model.DdOrder">
+        SELECT *
+        FROM dd_order
+        WHERE id = #{orderId}
+          AND user_id = #{userId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 按用户与客户端幂等请求标识查询订单 -->
+    <select id="selectByUserAndRequestId" resultType="com.ddmc.service.model.DdOrder">
+        SELECT *
+        FROM dd_order
+        WHERE user_id = #{userId}
+          AND client_request_id = #{clientRequestId}
+          AND is_delete = 0
+        LIMIT 1
+    </select>
+
+    <!-- 后台订单列表（关联消费者昵称/手机号/头像；手机号由服务层脱敏） -->
+    <select id="selectAdminOrderList" resultType="com.ddmc.service.dto.order.AdminOrderListVo">
+        SELECT o.id AS order_id,
+               o.order_no,
+               o.user_id,
+               u.nickname AS consumer_nickname,
+               s.phone AS consumer_phone,
+               u.avatar AS consumer_avatar,
+               o.pickup_point_id,
+               o.pickup_point_name,
+               o.total_quantity,
+               o.total_amount_cent,
+               o.paid_amount_cent,
+               o.order_status,
+               o.pay_status,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               o.create_time
+        FROM dd_order o
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        LEFT JOIN user_sensitive_info s ON s.user_id = o.user_id AND s.is_delete = 0
+        <where>
+            o.is_delete = 0
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.userId != null">
+                AND o.user_id = #{query.userId}
+            </if>
+            <if test="query.pickupPointId != null">
+                AND o.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.orderStatus != null">
+                AND o.order_status = #{query.orderStatus}
+            </if>
+            <if test="query.payStatus != null">
+                AND o.pay_status = #{query.payStatus}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND o.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND o.create_time &lt;= #{query.endTime}
+            </if>
+            <if test="query.pickupDate != null and query.pickupDate != ''">
+                AND o.pickup_date = #{query.pickupDate}
+            </if>
+        </where>
+        ORDER BY o.create_time DESC, o.id DESC
+    </select>
+
+</mapper>

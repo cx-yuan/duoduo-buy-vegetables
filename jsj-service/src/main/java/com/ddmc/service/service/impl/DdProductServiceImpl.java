@@ -28,6 +28,7 @@ import com.ddmc.service.service.IDdProductSkuSpecService;
 import com.ddmc.service.service.IDdProductSpecService;
 import com.ddmc.service.service.IDdProductSpecValueService;
 import com.ddmc.service.service.IDdProductSpuService;
+import com.ddmc.service.support.MoneySupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -660,8 +661,14 @@ public class DdProductServiceImpl implements IDdProductService {
             if (sku.getSalePriceCent() < 0) {
                 throw new BusinessException("SKU售价不能小于0：" + skuCode);
             }
+            if (sku.getSalePriceCent() > MoneySupport.MAX_PRICE_CENT) {
+                throw new BusinessException("SKU售价不能超过" + MoneySupport.MAX_PRICE_YUAN_TEXT + "元：" + skuCode);
+            }
             if (sku.getMarketPriceCent() != null && sku.getMarketPriceCent() < 0) {
                 throw new BusinessException("SKU参考价不能小于0：" + skuCode);
+            }
+            if (sku.getMarketPriceCent() != null && sku.getMarketPriceCent() > MoneySupport.MAX_PRICE_CENT) {
+                throw new BusinessException("SKU参考价不能超过" + MoneySupport.MAX_PRICE_YUAN_TEXT + "元：" + skuCode);
             }
             if (sku.getNetWeightG() != null && sku.getNetWeightG() < 0) {
                 throw new BusinessException("SKU净重不能小于0：" + skuCode);

@@ -38,10 +38,12 @@ public class MallProductCardVo implements Serializable {
     @ApiModelProperty(value = "封面图（展示图第一张）")
     private String coverImage;
 
-    @ApiModelProperty(value = "启用SKU最低售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最低售价（分，字符串传输避免精度丢失）")
     private Long priceMinCent;
 
-    @ApiModelProperty(value = "启用SKU最高售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最高售价（分，字符串传输避免精度丢失）")
     private Long priceMaxCent;
 
     @ApiModelProperty(value = "销售单位（仅当所有启用SKU销售单位一致时返回；单位不同时为空，前端不标注单位）")

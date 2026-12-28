@@ -13,7 +13,7 @@ let isRelogin = false
  * @param {boolean} [options.skipAuthHandler=false] 为 true 时不触发全局 401 处理（用于退出登录接口，避免重复跳转与循环 401）
  */
 const request = (options) => {
-  const { url, method = 'POST', data, header = {}, skipAuthHandler = false } = options
+  const { url, method = 'POST', data, header = {}, skipAuthHandler = false, skipErrorToast = false } = options
 
   const token = getToken()
   const defaultHeader = {
@@ -41,7 +41,9 @@ const request = (options) => {
             if (!skipAuthHandler) handleUnauthorized()
             reject(resData)
           } else {
-            uni.showToast({ title: resData.msg || '请求失败', icon: 'none' })
+            if (!skipErrorToast) {
+              uni.showToast({ title: resData.msg || '请求失败', icon: 'none' })
+            }
             reject(resData)
           }
         } else if (statusCode === 401) {

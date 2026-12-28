@@ -62,10 +62,12 @@ public class MallProductDetailVo implements Serializable {
     @ApiModelProperty(value = "商品详情富文本")
     private String detailContent;
 
-    @ApiModelProperty(value = "启用SKU最低售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最低售价（分，字符串传输避免精度丢失）")
     private Long priceMinCent;
 
-    @ApiModelProperty(value = "启用SKU最高售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最高售价（分，字符串传输避免精度丢失）")
     private Long priceMaxCent;
 
     @ApiModelProperty(value = "销售单位（仅当所有启用SKU销售单位一致时返回；单位不同时为空，前端不标注单位）")
@@ -173,8 +175,10 @@ public class MallProductDetailVo implements Serializable {
 
         private Integer netWeightG;
 
+        @JsonSerialize(using = ToStringSerializer.class)
         private Long salePriceCent;
 
+        @JsonSerialize(using = ToStringSerializer.class)
         private Long marketPriceCent;
 
         @ApiModelProperty(value = "SKU状态：0停用，1启用")

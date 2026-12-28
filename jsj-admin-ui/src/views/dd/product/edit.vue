@@ -169,6 +169,7 @@
                 v-model="scope.row.salePrice"
                 size="small"
                 :min="0"
+                :max="MAX_PRICE_YUAN"
                 :precision="2"
                 :step="1"
                 controls-position="right"
@@ -182,6 +183,7 @@
                 v-model="scope.row.marketPrice"
                 size="small"
                 :min="0"
+                :max="MAX_PRICE_YUAN"
                 :precision="2"
                 :step="1"
                 controls-position="right"
@@ -294,6 +296,7 @@
 import { useRoute, useRouter } from 'vue-router'
 import { listProductCategoryOptions, getProduct, addProduct, updateProduct } from '@/api/dd/product'
 import { prepareRichTextForAdmin, prepareRichTextForSave } from '@/utils/richText'
+import { MAX_PRICE_YUAN, yuanToCent } from '@/utils/money'
 import type { ProductDetailVo, ProductSaveCommand } from '@/types/api/dd/product'
 
 interface ValueRow {
@@ -389,10 +392,9 @@ function splitUrls(value: string) {
   return (value || '').split(',').map(item => item.trim()).filter(Boolean)
 }
 
-/** 元 -> 分 */
+/** 元 -> 分（字符串转换避免浮点误差，与后端一致） */
 function toCent(value: number | undefined | null) {
-  if (value === undefined || value === null || Number.isNaN(Number(value))) return undefined
-  return Math.round(Number(value) * 100)
+  return yuanToCent(value)
 }
 
 /** 生成新SKU默认名称 */
@@ -662,6 +664,14 @@ function buildPayload(): ProductSaveCommand | undefined {
     }
     if (row.salePrice === undefined || row.salePrice === null || Number.isNaN(Number(row.salePrice))) {
       proxy.$modal.msgWarning('请填写SKU售价：' + row.specText)
+      return undefined
+    }
+    if (Number(row.salePrice) > MAX_PRICE_YUAN) {
+      proxy.$modal.msgWarning('SKU售价不能超过' + MAX_PRICE_YUAN + '元：' + row.specText)
+      return undefined
+    }
+    if (row.marketPrice !== undefined && row.marketPrice !== null && Number(row.marketPrice) > MAX_PRICE_YUAN) {
+      proxy.$modal.msgWarning('SKU参考价不能超过' + MAX_PRICE_YUAN + '元：' + row.specText)
       return undefined
     }
   }

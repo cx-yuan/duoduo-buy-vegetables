@@ -22,8 +22,8 @@ export interface ProductListVo {
   categoryId?: string
   categoryName?: string
   coverImage?: string
-  priceMinCent?: number | null
-  priceMaxCent?: number | null
+  priceMinCent?: number | string | null
+  priceMaxCent?: number | string | null
   publishStatus?: number
   isRecommend?: number
   createTime?: string
@@ -54,8 +54,8 @@ export interface ProductSkuVo {
   unitName?: string
   netWeightG?: number
   shelfLifeDays?: number
-  salePriceCent?: number
-  marketPriceCent?: number
+  salePriceCent?: number | string
+  marketPriceCent?: number | string
   status?: number
   sortOrder?: number
   specKey?: string

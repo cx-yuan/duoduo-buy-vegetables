@@ -71,16 +71,85 @@ export function normalizeRichTextImages(html) {
   })
 }
 
-/** 分转元展示（保留两位小数） */
+/** 规范化金额（分）为纯整数字符串；非法返回 null */
+function normalizeCentString(cent) {
+  if (cent === null || cent === undefined || cent === '') return null
+  let text = String(cent).trim()
+  if (!/^-?\d+$/.test(text)) {
+    const num = Number(text)
+    if (!Number.isFinite(num)) return null
+    text = String(Math.round(num))
+  }
+  const negative = text.startsWith('-')
+  let digits = (negative ? text.slice(1) : text).replace(/^0+(?=\d)/, '')
+  if (!digits) digits = '0'
+  return (negative && digits !== '0' ? '-' : '') + digits
+}
+
+/**
+ * 分转元展示（保留两位小数）
+ * 统一按字符串整数运算，不将大额分转换为 Number，避免 JavaScript 精度丢失
+ */
 export function formatPrice(cent) {
-  if (cent === null || cent === undefined || isNaN(Number(cent))) return '¥--'
-  return '¥' + (Number(cent) / 100).toFixed(2)
+  const normalized = normalizeCentString(cent)
+  if (normalized === null) return '¥--'
+  const negative = normalized.startsWith('-')
+  const digits = negative ? normalized.slice(1) : normalized
+  const padded = digits.padStart(3, '0')
+  const yuan = padded.slice(0, -2)
+  const fen = padded.slice(-2)
+  return (negative ? '-¥' : '¥') + yuan + '.' + fen
+}
+
+/**
+ * 精确计算金额（分）：单价 × 数量，返回整数字符串（不经过 Number 乘法，避免精度丢失）
+ * @returns {string|null} 分字符串；非法输入返回 null
+ */
+export function multiplyCent(cent, quantity) {
+  const price = normalizeCentString(cent)
+  const count = Number(quantity)
+  if (price === null || !Number.isInteger(count) || count < 0) return null
+  const negative = price.startsWith('-')
+  const digits = (negative ? price.slice(1) : price).split('').reverse().map(ch => Number(ch))
+  if (count === 0) return '0'
+  let carry = 0
+  const result = []
+  for (const digit of digits) {
+    const product = digit * count + carry
+    result.push(product % 10)
+    carry = Math.floor(product / 10)
+  }
+  while (carry > 0) {
+    result.push(carry % 10)
+    carry = Math.floor(carry / 10)
+  }
+  const text = result.reverse().join('').replace(/^0+(?=\d)/, '') || '0'
+  return (negative && text !== '0' ? '-' : '') + text
+}
+
+/** 比较两个金额（分）：返回 -1 / 0 / 1，非法值按 0 处理 */
+export function comparePriceCent(a, b) {
+  const left = normalizeCentString(a)
+  const right = normalizeCentString(b)
+  if (left === null || right === null) return 0
+  const leftNeg = left.startsWith('-')
+  const rightNeg = right.startsWith('-')
+  if (leftNeg !== rightNeg) return leftNeg ? -1 : 1
+  const leftDigits = leftNeg ? left.slice(1) : left
+  const rightDigits = rightNeg ? right.slice(1) : right
+  let cmp = 0
+  if (leftDigits.length !== rightDigits.length) {
+    cmp = leftDigits.length > rightDigits.length ? 1 : -1
+  } else if (leftDigits !== rightDigits) {
+    cmp = leftDigits > rightDigits ? 1 : -1
+  }
+  return leftNeg ? -cmp : cmp
 }
 
 /** 价格展示：单价格或真实价格区间（多规格商品按启用SKU最低价~最高价展示） */
 export function formatPriceRange(minCent, maxCent) {
-  if (minCent === null || minCent === undefined) return '¥--'
-  if (maxCent === null || maxCent === undefined || Number(minCent) === Number(maxCent)) {
+  if (minCent === null || minCent === undefined || minCent === '') return '¥--'
+  if (maxCent === null || maxCent === undefined || maxCent === '' || comparePriceCent(minCent, maxCent) === 0) {
     return formatPrice(minCent)
   }
   return formatPrice(minCent) + ' ~ ' + formatPrice(maxCent)

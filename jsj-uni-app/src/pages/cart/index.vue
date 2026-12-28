@@ -79,7 +79,7 @@
                 <text class="cover-placeholder-text">暂无图片</text>
               </view>
               <text class="invalid-badge stock-short" v-if="item.stockInsufficient">库存不足</text>
-              <text class="invalid-badge" v-else-if="!item.valid">已失效</text>
+              <text class="invalid-badge" v-else-if="!item.valid">{{ item.invalidReason === '商品价格异常' ? '价格异常' : '已失效' }}</text>
             </view>
 
             <view class="item-info">
@@ -194,6 +194,11 @@ function createEmptyCart() {
   }
 }
 
+function normalizeAmount(value) {
+  if (value === null || value === undefined || value === '') return '0'
+  return String(value)
+}
+
 function normalizeCart(res) {
   const base = createEmptyCart()
   if (!res) return base
@@ -201,9 +206,9 @@ function normalizeCart(res) {
     items: Array.isArray(res.items) ? res.items : [],
     checkedValidItemIds: Array.isArray(res.checkedValidItemIds) ? res.checkedValidItemIds : [],
     validCheckedQuantity: Number(res.validCheckedQuantity || 0),
-    validCheckedAmountCent: Number(res.validCheckedAmountCent || 0),
+    validCheckedAmountCent: normalizeAmount(res.validCheckedAmountCent),
     invalidCheckedCount: Number(res.invalidCheckedCount || 0),
-    invalidCheckedAmountCent: Number(res.invalidCheckedAmountCent || 0),
+    invalidCheckedAmountCent: normalizeAmount(res.invalidCheckedAmountCent),
     allChecked: res.allChecked === true,
     totalQuantity: Number(res.totalQuantity || 0),
     itemCount: Number(res.itemCount || 0)
@@ -413,8 +418,8 @@ const handleCheckout = () => {
     uni.showToast({ title: '请先勾选有效商品', icon: 'none' })
     return
   }
-  // 本阶段仅保留统一选中记录结构，不生成订单、不发起支付
-  uni.showToast({ title: '已选' + selection.totalQuantity + '件，结算功能下一阶段开放', icon: 'none' })
+  // 跳转真实订单确认页面（C08），由服务端重新核算价格、库存与提货日期
+  uni.navigateTo({ url: '/pages/order/confirm' })
 }
 
 const goProduct = (item) => {

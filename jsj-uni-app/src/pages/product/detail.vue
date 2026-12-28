@@ -171,7 +171,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getMallProductDetail } from '@/api/mall'
 import { getFavoriteStatus, addFavorite, cancelFavorite } from '@/api/favorite'
 import { addToCart, getCartCount } from '@/api/cart'
-import { resolveResourceUrl, formatPrice, formatPriceRange, storageTypeText, normalizeRichTextImages } from '@/utils/mall'
+import { resolveResourceUrl, formatPrice, formatPriceRange, multiplyCent, comparePriceCent, storageTypeText, normalizeRichTextImages } from '@/utils/mall'
 import { findMatchedSku, getValueState, buildSkuSelectionPayload } from '@/utils/sku'
 
 const productId = ref('')
@@ -253,7 +253,8 @@ const priceText = computed(() => {
 const marketPriceText = computed(() => {
   const sku = matchedSku.value
   if (!sku || sku.marketPriceCent === null || sku.marketPriceCent === undefined) return ''
-  if (sku.salePriceCent !== null && sku.salePriceCent !== undefined && Number(sku.marketPriceCent) <= Number(sku.salePriceCent)) return ''
+  if (sku.salePriceCent !== null && sku.salePriceCent !== undefined
+      && comparePriceCent(sku.marketPriceCent, sku.salePriceCent) <= 0) return ''
   return '参考价 ' + formatPrice(sku.marketPriceCent)
 })
 
@@ -293,8 +294,7 @@ const stockText = computed(() => {
 
 const totalText = computed(() => {
   if (!canBuy.value || !matchedSku.value) return ''
-  const price = Number(matchedSku.value.salePriceCent) || 0
-  return formatPrice(price * quantity.value)
+  return formatPrice(multiplyCent(matchedSku.value.salePriceCent, quantity.value))
 })
 
 const selectionSummary = computed(() => {

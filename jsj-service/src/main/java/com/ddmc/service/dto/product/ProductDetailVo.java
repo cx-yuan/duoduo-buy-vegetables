@@ -138,8 +138,10 @@ public class ProductDetailVo implements Serializable {
 
         private Integer shelfLifeDays;
 
+        @JsonSerialize(using = ToStringSerializer.class)
         private Long salePriceCent;
 
+        @JsonSerialize(using = ToStringSerializer.class)
         private Long marketPriceCent;
 
         private Integer status;

@@ -293,6 +293,7 @@
 <script setup lang="ts" name="DdProduct">
 import { useRouter } from 'vue-router'
 import { prepareRichTextForAdmin } from '@/utils/richText'
+import { formatCent } from '@/utils/money'
 import {
   listProduct,
   listProductCategoryOptions,
@@ -354,10 +355,9 @@ function resolveImageUrl(url?: string) {
   return baseUrl + url
 }
 
-/** 分转元展示 */
-function formatYuan(cent?: number | null) {
-  if (cent === null || cent === undefined) return '—'
-  return '¥' + (Number(cent) / 100).toFixed(2)
+/** 分转元展示（统一字符串安全格式化） */
+function formatYuan(cent?: number | string | null) {
+  return formatCent(cent)
 }
 
 /** 价格展示：单价格或价格区间 */

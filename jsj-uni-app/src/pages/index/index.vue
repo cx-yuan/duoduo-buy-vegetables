@@ -28,8 +28,15 @@
         <text class="pickup-switch">{{ pickup ? '切换' : '选择' }}</text>
       </view>
 
-      <!-- 我的收藏与购物车入口 -->
+      <!-- 我的订单、我的收藏与购物车入口 -->
       <view class="quick-entry-row">
+        <view class="quick-entry" @click="goOrder">
+          <view class="quick-entry-main">
+            <text class="quick-entry-title">我的订单</text>
+            <text class="quick-entry-desc">查看订单进度</text>
+          </view>
+          <text class="quick-entry-arrow">›</text>
+        </view>
         <view class="quick-entry" @click="goFavorite">
           <view class="quick-entry-main">
             <text class="quick-entry-title">我的收藏</text>
@@ -40,7 +47,7 @@
         <view class="quick-entry" @click="goCart">
           <view class="quick-entry-main">
             <text class="quick-entry-title">购物车</text>
-            <text class="quick-entry-desc">{{ cartCount > 0 ? '共 ' + cartCount + ' 件商品' : '还没有商品' }}</text>
+            <text class="quick-entry-desc">{{ cartCount > 0 ? '共 ' + cartCount + ' 件' : '还没有商品' }}</text>
           </view>
           <text class="quick-badge" v-if="cartCount > 0">{{ cartCount > 99 ? '99+' : cartCount }}</text>
           <text class="quick-entry-arrow" v-else>›</text>
@@ -325,6 +332,10 @@ const goFavorite = () => {
   uni.navigateTo({ url: '/pages/favorite/index' })
 }
 
+const goOrder = () => {
+  uni.navigateTo({ url: '/pages/order/list' })
+}
+
 const goCart = () => {
   uni.navigateTo({ url: '/pages/cart/index' })
 }
@@ -499,7 +510,7 @@ onPullDownRefresh(async () => {
 
 .quick-entry-row {
   display: flex;
-  gap: 18rpx;
+  gap: 14rpx;
   margin-bottom: 20rpx;
 }
 
@@ -512,7 +523,7 @@ onPullDownRefresh(async () => {
   background-color: #ffffff;
   border: 1rpx solid #e6efe8;
   border-radius: 16rpx;
-  padding: 22rpx 20rpx;
+  padding: 20rpx 16rpx;
 }
 
 .quick-entry-main {
@@ -523,14 +534,15 @@ onPullDownRefresh(async () => {
 }
 
 .quick-entry-title {
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 600;
   color: #1f2d24;
   margin-bottom: 6rpx;
+  white-space: nowrap;
 }
 
 .quick-entry-desc {
-  font-size: 22rpx;
+  font-size: 20rpx;
   color: #84938a;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -539,24 +551,24 @@ onPullDownRefresh(async () => {
 
 .quick-entry-arrow {
   flex-shrink: 0;
-  margin-left: 10rpx;
-  font-size: 34rpx;
+  margin-left: 4rpx;
+  font-size: 30rpx;
   color: #b8c5bc;
   line-height: 1;
 }
 
 .quick-badge {
   flex-shrink: 0;
-  margin-left: 10rpx;
-  min-width: 36rpx;
-  height: 36rpx;
-  line-height: 36rpx;
-  padding: 0 10rpx;
+  margin-left: 6rpx;
+  min-width: 32rpx;
+  height: 32rpx;
+  line-height: 32rpx;
+  padding: 0 8rpx;
   text-align: center;
-  font-size: 20rpx;
+  font-size: 18rpx;
   color: #ffffff;
   background-color: #e4562d;
-  border-radius: 18rpx;
+  border-radius: 16rpx;
   box-sizing: border-box;
 }
 

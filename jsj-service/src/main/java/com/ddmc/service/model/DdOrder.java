@@ -74,6 +74,12 @@ public class DdOrder implements Serializable {
 
     private String cancelReason;
     private String remark;
+
+    /** 客户端幂等请求标识（同一用户下单请求唯一） */
+    private String clientRequestId;
+
+    /** 下单业务参数摘要（用于校验同一请求标识的参数一致性） */
+    private String requestHash;
     @JsonSerialize(using = ToStringSerializer.class)
     private Long createBy;
 

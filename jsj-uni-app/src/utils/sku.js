@@ -1,3 +1,5 @@
+import { multiplyCent } from './mall'
+
 /**
  * 商品 SKU 规格联动工具
  *
@@ -78,15 +80,16 @@ export function findMatchedSku(skus, specs, selected) {
 export function buildSkuSelectionPayload(detail, sku, quantity) {
   if (!detail || !sku) return null
   const count = Number(quantity) || 0
-  const price = Number(sku.salePriceCent) || 0
+  const priceCent = sku.salePriceCent === null || sku.salePriceCent === undefined
+    ? null : String(sku.salePriceCent)
   return {
     spuId: detail.id,
     skuId: sku.id,
     skuName: sku.skuName,
     specText: sku.specText,
     unitName: sku.unitName,
-    salePriceCent: price,
+    salePriceCent: priceCent,
     quantity: count,
-    totalPriceCent: price * count
+    totalPriceCent: multiplyCent(priceCent, count)
   }
 }

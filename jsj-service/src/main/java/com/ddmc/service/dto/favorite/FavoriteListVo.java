@@ -41,10 +41,12 @@ public class FavoriteListVo implements Serializable {
     @ApiModelProperty(value = "封面图")
     private String coverImage;
 
-    @ApiModelProperty(value = "启用SKU最低售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最低售价（分，字符串传输避免精度丢失）")
     private Long priceMinCent;
 
-    @ApiModelProperty(value = "启用SKU最高售价（分）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "启用SKU最高售价（分，字符串传输避免精度丢失）")
     private Long priceMaxCent;
 
     @ApiModelProperty(value = "销售单位（仅启用SKU单位一致时返回）")
