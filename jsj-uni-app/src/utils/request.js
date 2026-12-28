@@ -15,7 +15,9 @@ let isRelogin = false
 const request = (options) => {
   const { url, method = 'POST', data, header = {}, skipAuthHandler = false, skipErrorToast = false } = options
 
+  // 记录发起请求时的 Token，用于 401 时判断是否为旧 Token 的过期请求（避免误清已重新登录的新 Token）
   const token = getToken()
+  const requestToken = token || ''
   const defaultHeader = {
     'content-type': 'application/json',
     'X-Client-Type': getClientType(),
@@ -53,7 +55,7 @@ const request = (options) => {
             if (resData.code === 200) {
               resolve(resData.data)
             } else if (resData.code === 401) {
-              if (!skipAuthHandler) handleUnauthorized()
+              if (!skipAuthHandler) handleUnauthorized(requestToken)
               reject(resData)
             } else {
               if (!skipErrorToast) {
@@ -62,7 +64,7 @@ const request = (options) => {
               reject(resData)
             }
           } else if (statusCode === 401) {
-            if (!skipAuthHandler) handleUnauthorized()
+            if (!skipAuthHandler) handleUnauthorized(requestToken)
             reject(res)
           } else {
             reject(res)
@@ -82,12 +84,21 @@ const request = (options) => {
 
 /**
  * 401 统一处理 — 多接口并发 401 时只走一次
- * 统一清除本地 Token、用户信息及 Pinia 登录状态，断开失效的 IM 连接，提示后进入登录页
+ * 1. 旧 Token 请求返回 401 时，若本地已重新登录为新 Token（或已主动退出），直接忽略，不得清除新登录态
+ * 2. 统一清除本地 Token、用户信息、用户相关缓存及 Pinia 登录状态，断开失效的 IM 连接
+ * 3. 已在登录页时不重复提示与跳转，避免循环跳转
+ *
+ * @param {string} [requestToken] 发起请求时携带的 Token
  */
-function handleUnauthorized() {
+export function handleUnauthorized(requestToken) {
+  const currentToken = getToken()
+  // 发起请求时的 Token 与当前本地 Token 不一致（已重新登录为新账号或已退出清理）时忽略旧请求的 401
+  if (currentToken !== (requestToken || '')) {
+    return
+  }
   if (isRelogin) return
   isRelogin = true
-  // 1. 清除本地 Token 与用户信息
+  // 1. 清除本地 Token、用户信息与按账号隔离的缓存
   clearAuth()
   // 2. 清除 Pinia 登录状态（避免页面仍持有旧登录态）
   try {
@@ -96,7 +107,14 @@ function handleUnauthorized() {
   } catch (e) { /* Pinia 尚未初始化时忽略 */ }
   // 3. 断开失效的 WebSocket 连接
   try { disconnectIm() } catch (e) { /* ignore */ }
-  // 4. 明确提示并进入登录页
+  // 4. 当前已在登录页时只清理状态，不重复提示与跳转
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+  const current = pages && pages.length ? pages[pages.length - 1] : null
+  const route = current && current.route ? current.route : ''
+  if (route === 'pages/login/index') {
+    isRelogin = false
+    return
+  }
   uni.showToast({ title: '登录已失效，请重新登录', icon: 'none', duration: 2000 })
   uni.reLaunch({
     url: '/pages/login/index',

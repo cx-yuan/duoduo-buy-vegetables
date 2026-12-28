@@ -84,12 +84,46 @@ export interface UserFormDataResult extends AjaxResult {
   posts: SysPost[]
 }
 
+/** 团长个人中心所属自提点简要信息 */
+export interface LeaderPickupPointProfile {
+  /** 自提点ID */
+  id?: string | number
+  /** 自提点名称 */
+  pointName?: string
+  /** 完整地址 */
+  fullAddress?: string
+  /** 状态：0停用，1启用 */
+  status?: number
+}
+
+/** 团长个人中心档案信息（仅当前登录团长本人可见，只读） */
+export interface LeaderProfileInfo {
+  /** 团长ID */
+  id?: string | number
+  /** 关联后台账号ID */
+  userId?: string | number
+  /** 团长姓名 */
+  leaderName?: string
+  /** 业务联系电话 */
+  phone?: string
+  /** 登录账号 */
+  userName?: string
+  /** 团长状态：0停用，1启用 */
+  status?: number
+  /** 所属自提点列表 */
+  pickupPoints?: LeaderPickupPointProfile[]
+}
+
 /** 用户个人资料响应 */
 export interface UserProfileResult extends AjaxResult {
   /** 角色分组 */
   roleGroup: string
   /** 岗位分组 */
   postGroup: string
+  /** 是否为社区团长账号 */
+  leaderAccount?: boolean
+  /** 团长档案信息（仅团长账号返回） */
+  leaderProfile?: LeaderProfileInfo
 }
 
 /** 用户头像上传响应 */

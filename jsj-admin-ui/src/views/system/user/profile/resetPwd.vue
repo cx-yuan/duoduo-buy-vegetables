@@ -10,7 +10,7 @@
          <el-input v-model="user.confirmPassword" placeholder="请确认新密码" type="password" show-password/>
       </el-form-item>
       <el-form-item>
-      <el-button type="primary" @click="submit">保存</el-button>
+      <el-button type="primary" :loading="submitting" :disabled="submitting" @click="submit">保存</el-button>
       <el-button type="danger" @click="close">关闭</el-button>
       </el-form-item>
    </el-form>
@@ -36,6 +36,8 @@ const user = reactive<UserProfilePwd>({
   confirmPassword: undefined
 })
 
+const submitting = ref<boolean>(false)
+
 const equalToPassword = (rule: any, value: string, callback: (error?: Error) => void): void => {
   if (user.newPassword !== value) {
     callback(new Error("两次输入的密码不一致"))
@@ -52,10 +54,20 @@ const rules = {
 
 /** 提交按钮 */
 function submit() {
+  if (submitting.value) return
   proxy.$refs.pwdRef.validate((valid: boolean) => {
     if (valid) {
-      updateUserPwd(user.oldPassword!, user.newPassword!).then(() => {
+      submitting.value = true
+      updateUserPwd(user.oldPassword!, user.newPassword!, user.confirmPassword!).then(() => {
         proxy.$modal.msgSuccess("修改成功")
+        user.oldPassword = undefined
+        user.newPassword = undefined
+        user.confirmPassword = undefined
+        proxy.$refs.pwdRef.clearValidate()
+      }).catch(() => {
+        // 请求异常已由全局拦截器提示
+      }).finally(() => {
+        submitting.value = false
       })
     }
   })

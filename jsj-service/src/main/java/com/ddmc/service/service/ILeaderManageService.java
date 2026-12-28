@@ -51,6 +51,11 @@ public interface ILeaderManageService {
     DdLeader requireLeaderBySysUserId(Long sysUserId);
 
     /**
+     * 根据当前登录后台账号ID查询团长个人中心资料（含所属自提点列表，不要求团长必须启用，供 L08 个人中心只读展示）
+     */
+    LeaderDetailVo selectLeaderProfileBySysUserId(Long sysUserId);
+
+    /**
      * 判断后台账号是否已绑定团长记录（用于防止通用用户管理绕过团长状态/角色限制）
      */
     boolean isLeaderAccount(Long userId);

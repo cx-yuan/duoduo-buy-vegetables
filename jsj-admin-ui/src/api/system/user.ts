@@ -89,10 +89,11 @@ export function updateUserProfile(data: SysUser): Promise<AjaxResult> {
 }
 
 // 用户密码重置
-export function updateUserPwd(oldPassword: string, newPassword: string): Promise<AjaxResult> {
+export function updateUserPwd(oldPassword: string, newPassword: string, confirmPassword: string): Promise<AjaxResult> {
   const data = {
     oldPassword,
-    newPassword
+    newPassword,
+    confirmPassword
   }
   return request({
     url: '/system/user/profile/updatePwd',

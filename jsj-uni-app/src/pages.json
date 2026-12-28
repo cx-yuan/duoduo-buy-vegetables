@@ -23,7 +23,9 @@
     { "path": "pages/review/order", "style": { "navigationBarTitleText": "商品评价" } },
     { "path": "pages/review/my", "style": { "navigationBarTitleText": "我的评价", "enablePullDownRefresh": true } },
     { "path": "pages/review/detail", "style": { "navigationBarTitleText": "评价详情" } },
-    { "path": "pages/review/product", "style": { "navigationBarTitleText": "商品评价", "enablePullDownRefresh": true } }
+    { "path": "pages/review/product", "style": { "navigationBarTitleText": "商品评价", "enablePullDownRefresh": true } },
+    { "path": "pages/profile/index", "style": { "navigationBarTitleText": "个人中心", "enablePullDownRefresh": true } },
+    { "path": "pages/profile/edit", "style": { "navigationBarTitleText": "编辑资料" } }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

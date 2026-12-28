@@ -185,6 +185,21 @@ public class LeaderManageServiceImpl implements ILeaderManageService {
     }
 
     @Override
+    public LeaderDetailVo selectLeaderProfileBySysUserId(Long sysUserId) {
+        if (sysUserId == null) {
+            throw new BusinessException("未获取到登录账号信息");
+        }
+        // 严格按当前登录后台账号查询，不接受客户端传入的团长ID
+        DdLeader leader = ddLeaderMapper.selectOne(Wrappers.<DdLeader>lambdaQuery()
+                .eq(DdLeader::getUserId, sysUserId)
+                .last("limit 1"));
+        if (leader == null) {
+            return null;
+        }
+        return selectLeaderDetail(leader.getId());
+    }
+
+    @Override
     public boolean isLeaderAccount(Long userId) {
         return userId != null && ddLeaderMapper.countByUserId(userId) > 0;
     }

@@ -6,6 +6,25 @@
         <text class="home-subtitle" v-if="userStore.isLoggedIn">你好，{{ userStore.nickname || '用户' }}</text>
         <text class="home-subtitle" v-else>新鲜好菜，社区自提</text>
       </view>
+      <view class="header-actions">
+        <view class="header-cart" @click="goCart">
+          <text class="header-cart-text">购物车</text>
+          <text class="header-cart-badge" v-if="cartCount > 0">{{ cartCount > 99 ? '99+' : cartCount }}</text>
+        </view>
+        <view class="header-profile" @click="goProfile">
+          <image
+            v-if="avatarUrl && !avatarError"
+            class="header-avatar"
+            :src="avatarUrl"
+            mode="aspectFill"
+            @error="onAvatarError"
+          />
+          <view v-else class="header-avatar placeholder">
+            <text class="header-avatar-text">{{ userStore.isLoggedIn ? avatarText : '我' }}</text>
+          </view>
+          <text class="header-profile-text">{{ userStore.isLoggedIn ? '个人中心' : '登录' }}</text>
+        </view>
+      </view>
     </view>
 
     <!-- 未登录：保留正常登录入口 -->
@@ -26,50 +45,6 @@
           <text class="pickup-warning" v-if="pickup && pickup.available === false">当前自提点已停用，请重新选择</text>
         </view>
         <text class="pickup-switch">{{ pickup ? '切换' : '选择' }}</text>
-      </view>
-
-      <!-- 我的订单、我的收藏与购物车入口 -->
-      <view class="quick-entry-row">
-        <view class="quick-entry" @click="goOrder">
-          <view class="quick-entry-main">
-            <text class="quick-entry-title">我的订单</text>
-            <text class="quick-entry-desc">查看订单进度</text>
-          </view>
-          <text class="quick-entry-arrow">›</text>
-        </view>
-        <view class="quick-entry" @click="goFavorite">
-          <view class="quick-entry-main">
-            <text class="quick-entry-title">我的收藏</text>
-            <text class="quick-entry-desc">收藏的好物</text>
-          </view>
-          <text class="quick-entry-arrow">›</text>
-        </view>
-        <view class="quick-entry" @click="goCart">
-          <view class="quick-entry-main">
-            <text class="quick-entry-title">购物车</text>
-            <text class="quick-entry-desc">{{ cartCount > 0 ? '共 ' + cartCount + ' 件' : '还没有商品' }}</text>
-          </view>
-          <text class="quick-badge" v-if="cartCount > 0">{{ cartCount > 99 ? '99+' : cartCount }}</text>
-          <text class="quick-entry-arrow" v-else>›</text>
-        </view>
-      </view>
-
-      <!-- 我的评价入口 -->
-      <view class="quick-entry service-entry" @click="goMyReviews">
-        <view class="quick-entry-main">
-          <text class="quick-entry-title">我的评价</text>
-          <text class="quick-entry-desc">查看已提交的商品评价</text>
-        </view>
-        <text class="quick-entry-arrow">›</text>
-      </view>
-
-      <!-- 我的售后入口 -->
-      <view class="quick-entry service-entry" @click="goRefund">
-        <view class="quick-entry-main">
-          <text class="quick-entry-title">我的售后</text>
-          <text class="quick-entry-desc">退款申请与退款进度</text>
-        </view>
-        <text class="quick-entry-arrow">›</text>
       </view>
 
       <!-- 2. 商品搜索框 -->
@@ -212,17 +187,6 @@
             <text class="state-text">暂无推荐商品</text>
           </view>
         </view>
-
-        <!-- 保留已有功能入口：团长入驻 -->
-        <view class="leader-entry" @click="goLeaderApply">
-          <view class="leader-entry-info">
-            <text class="leader-entry-title">申请成为团长</text>
-            <text class="leader-entry-desc">开设社区自提点，平台审核通过后即可使用团长后台</text>
-          </view>
-          <text class="leader-entry-arrow">›</text>
-        </view>
-
-        <button class="logout-btn" @click="handleLogout">退出登录</button>
       </template>
     </template>
 
@@ -246,10 +210,17 @@ const keyword = ref('')
 const loading = ref(false)
 const loaded = ref(false)
 const loadError = ref(false)
+const avatarError = ref(false)
 const home = ref({ banners: [], notices: [], categories: [], recommendProducts: [] })
 const bannerErrors = reactive({})
 const categoryIconErrors = reactive({})
 const productImageErrors = reactive({})
+
+const avatarUrl = computed(() => resolveResourceUrl((userStore.userInfo && userStore.userInfo.avatar) || ''))
+const avatarText = computed(() => (userStore.nickname || '用').slice(0, 1))
+const onAvatarError = () => {
+  avatarError.value = true
+}
 
 const banners = computed(() => home.value.banners || [])
 const notices = computed(() => home.value.notices || [])
@@ -346,42 +317,16 @@ const goPickup = () => {
   uni.navigateTo({ url: '/pages/pickup/index' })
 }
 
-const goFavorite = () => {
-  uni.navigateTo({ url: '/pages/favorite/index' })
-}
-
-const goOrder = () => {
-  uni.navigateTo({ url: '/pages/order/list' })
-}
-
-const goRefund = () => {
-  uni.navigateTo({ url: '/pages/refund/list' })
-}
-
-const goMyReviews = () => {
-  uni.navigateTo({ url: '/pages/review/my' })
-}
-
 const goCart = () => {
   uni.navigateTo({ url: '/pages/cart/index' })
 }
 
-const goLeaderApply = () => {
-  uni.navigateTo({ url: '/pages/leader-apply/index' })
+const goProfile = () => {
+  uni.navigateTo({ url: '/pages/profile/index' })
 }
 
 const goLogin = () => {
   uni.navigateTo({ url: '/pages/login/index' })
-}
-
-const handleLogout = () => {
-  uni.showModal({
-    title: '提示',
-    content: '确定退出登录？',
-    success: (res) => {
-      if (res.confirm) userStore.logout()
-    }
-  })
 }
 
 const onBannerError = (index) => {
@@ -395,6 +340,7 @@ const onProductImageError = (id) => {
 }
 
 onShow(() => {
+  avatarError.value = false
   loadAll(true)
 })
 
@@ -420,8 +366,89 @@ onPullDownRefresh(async () => {
 }
 
 .header-main {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+}
+
+.header-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-left: 16rpx;
+}
+
+.header-cart {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 64rpx;
+  padding: 0 22rpx;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 32rpx;
+}
+
+.header-cart-text {
+  font-size: 24rpx;
+  color: #2f3d34;
+  font-weight: 600;
+}
+
+.header-cart-badge {
+  position: absolute;
+  top: -10rpx;
+  right: -6rpx;
+  min-width: 30rpx;
+  height: 30rpx;
+  line-height: 30rpx;
+  padding: 0 8rpx;
+  text-align: center;
+  font-size: 18rpx;
+  color: #ffffff;
+  background-color: #e4562d;
+  border-radius: 15rpx;
+  box-sizing: border-box;
+}
+
+.header-profile {
+  display: flex;
+  align-items: center;
+  height: 64rpx;
+  padding: 0 18rpx 0 8rpx;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 32rpx;
+}
+
+.header-avatar {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background-color: #e6f5ec;
+  display: block;
+}
+
+.header-avatar.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-avatar-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #1f8a4c;
+}
+
+.header-profile-text {
+  margin-left: 10rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1f2d24;
+  white-space: nowrap;
 }
 
 .home-title {

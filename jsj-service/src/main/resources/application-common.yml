@@ -55,3 +55,5 @@ jsj:
   file:
     # 售后退款凭证存储目录（非公开静态资源，仅通过带权限校验的预览接口访问）
     refund-proof-dir: ${REFUND_PROOF_DIR:D:/jsj/uploadPath/refund-proof}
+    # 消费者头像存储目录（与 jsj-admin 的 ruoyi.profile + /avatar 保持一致，通过 /profile/avatar/** 公开访问）
+    avatar-dir: ${AVATAR_DIR:D:/jsj/uploadPath/avatar}

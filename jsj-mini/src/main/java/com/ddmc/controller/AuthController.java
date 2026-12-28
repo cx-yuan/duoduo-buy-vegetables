@@ -126,6 +126,8 @@ public class AuthController {
         resp.setUserId(dto.getUserId());
         resp.setNickname(dto.getNickname());
         resp.setAvatar(dto.getAvatar());
+        resp.setBio(dto.getBio());
+        resp.setMaskedPhone(dto.getMaskedPhone());
         return resp;
     }
 }

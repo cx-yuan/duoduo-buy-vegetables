@@ -173,6 +173,34 @@ public class TokenService
         }
     }
 
+    /**
+     * 清除指定用户除当前会话外的其他登录会话（用于修改密码后使其他终端重新登录）
+     *
+     * @param userId    用户ID
+     * @param keepToken 保留的当前会话 token（uuid）
+     */
+    public void delOtherLoginUsers(Long userId, String keepToken)
+    {
+        if (userId == null)
+        {
+            return;
+        }
+        Collection<String> keys = redisCache.keys(CacheConstants.LOGIN_TOKEN_KEY + "*");
+        if (keys == null || keys.isEmpty())
+        {
+            return;
+        }
+        for (String key : keys)
+        {
+            Object cached = redisCache.getCacheObject(key);
+            if (cached instanceof LoginUser loginUser && userId.equals(loginUser.getUserId())
+                    && (StringUtils.isEmpty(keepToken) || !keepToken.equals(loginUser.getToken())))
+            {
+                redisCache.deleteObject(key);
+            }
+        }
+    }
+
     public String createToken(LoginUser loginUser)
     {
         String token = IdUtils.fastUUID();

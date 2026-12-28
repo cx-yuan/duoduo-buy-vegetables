@@ -1,5 +1,6 @@
 package com.ddmc.web.controller.system;
 
+import java.util.Arrays;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +24,8 @@ import com.ddmc.common.utils.StringUtils;
 import com.ddmc.common.utils.file.FileUploadUtils;
 import com.ddmc.common.utils.file.FileUtils;
 import com.ddmc.framework.web.service.TokenService;
+import com.ddmc.service.dto.leader.LeaderDetailVo;
+import com.ddmc.service.service.ILeaderManageService;
 import com.ddmc.system.service.ILeaderAccountService;
 import com.ddmc.system.service.ISysUserService;
 
@@ -44,6 +47,9 @@ public class SysProfileController extends BaseController
     @Autowired
     private ILeaderAccountService leaderAccountService;
 
+    @Autowired
+    private ILeaderManageService leaderManageService;
+
     /**
      * 个人信息
      */
@@ -51,10 +57,24 @@ public class SysProfileController extends BaseController
     public AjaxResult profile()
     {
         LoginUser loginUser = getLoginUser();
-        SysUser user = loginUser.getUser();
+        // 重新查询数据库并清除密码哈希，避免向页面返回或暴露密码字段
+        SysUser user = userService.selectUserById(loginUser.getUserId());
+        if (user == null)
+        {
+            return error("用户信息不存在");
+        }
+        user.setPassword(null);
         AjaxResult ajax = AjaxResult.success(user);
         ajax.put("roleGroup", userService.selectUserRoleGroup(loginUser.getUsername()));
         ajax.put("postGroup", userService.selectUserPostGroup(loginUser.getUsername()));
+        boolean leaderAccount = leaderAccountService.isLeaderAccount(loginUser.getUserId());
+        ajax.put("leaderAccount", leaderAccount);
+        if (leaderAccount)
+        {
+            // 严格按当前登录账号查询团长档案与所属自提点，不接受客户端指定团长ID
+            LeaderDetailVo leaderProfile = leaderManageService.selectLeaderProfileBySysUserId(loginUser.getUserId());
+            ajax.put("leaderProfile", leaderProfile);
+        }
         return ajax;
     }
 
@@ -65,12 +85,17 @@ public class SysProfileController extends BaseController
     @PutMapping
     public AjaxResult updateProfile(@RequestBody SysUser user)
     {
+        if (user == null)
+        {
+            return error("个人资料参数不能为空");
+        }
         LoginUser loginUser = getLoginUser();
         SysUser currentUser = loginUser.getUser();
-        // 社区团长账号资料由「团长管理」统一维护，防止个人中心修改姓名/手机号导致与团长档案不一致
+        // 社区团长业务档案（姓名、联系电话、自提点、账号状态、角色）由「团长管理」统一维护；
+        // 个人中心仅允许团长修改头像（独立接口）及不影响业务档案的邮箱/性别
         if (leaderAccountService.isLeaderAccount(loginUser.getUserId()))
         {
-            return error("社区团长资料（姓名、手机号等）请通过「团长管理」维护，个人中心仅支持修改密码与头像");
+            return updateLeaderPersonalInfo(loginUser, user);
         }
         currentUser.setNickName(user.getNickName());
         currentUser.setEmail(user.getEmail());
@@ -94,17 +119,108 @@ public class SysProfileController extends BaseController
     }
 
     /**
+     * 社区团长个人中心仅允许修改邮箱/性别等不影响业务档案的个人信息
+     */
+    private AjaxResult updateLeaderPersonalInfo(LoginUser loginUser, SysUser req)
+    {
+        Long userId = loginUser.getUserId();
+        SysUser currentUser = loginUser.getUser();
+        String email = req.getEmail() == null ? "" : req.getEmail().trim();
+        if (email.length() > 50)
+        {
+            return error("邮箱长度不能超过50个字符");
+        }
+        if (StringUtils.isNotEmpty(email) && !email.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"))
+        {
+            return error("邮箱格式不正确");
+        }
+        String sex = req.getSex();
+        if (StringUtils.isNotEmpty(sex) && !Arrays.asList("0", "1", "2").contains(sex))
+        {
+            return error("性别参数不合法");
+        }
+        if (StringUtils.isNotEmpty(email))
+        {
+            SysUser emailCheck = new SysUser();
+            emailCheck.setUserId(userId);
+            emailCheck.setEmail(email);
+            if (!userService.checkEmailUnique(emailCheck))
+            {
+                return error("邮箱账号已存在");
+            }
+        }
+        // 仅构建可修改字段，不接收前端传入的昵称/手机号/状态/角色等业务档案字段
+        SysUser update = new SysUser();
+        update.setUserId(userId);
+        update.setDeptId(0L);
+        update.setEmail(email);
+        if (StringUtils.isNotEmpty(sex))
+        {
+            update.setSex(sex);
+        }
+        update.setUpdateBy(loginUser.getUsername());
+        if (userService.updateUserProfile(update) > 0)
+        {
+            currentUser.setEmail(email);
+            if (StringUtils.isNotEmpty(sex))
+            {
+                currentUser.setSex(sex);
+            }
+            tokenService.setLoginUser(loginUser);
+            return success();
+        }
+        return error("修改个人信息异常，请联系管理员");
+    }
+
+    /**
      * 重置密码
      */
-    @Log(title = "个人信息", businessType = BusinessType.UPDATE)
+    @Log(title = "个人信息", businessType = BusinessType.UPDATE, isSaveRequestData = false)
     @PutMapping("/updatePwd")
     public AjaxResult updatePwd(@RequestBody Map<String, String> params)
     {
+        if (params == null)
+        {
+            return error("密码参数不能为空");
+        }
         String oldPassword = params.get("oldPassword");
         String newPassword = params.get("newPassword");
+        String confirmPassword = params.get("confirmPassword");
+        if (StringUtils.isEmpty(oldPassword))
+        {
+            return error("旧密码不能为空");
+        }
+        if (StringUtils.isEmpty(newPassword))
+        {
+            return error("新密码不能为空");
+        }
+        if (StringUtils.isEmpty(confirmPassword))
+        {
+            return error("确认密码不能为空");
+        }
+        if (newPassword.length() < 6 || newPassword.length() > 20)
+        {
+            return error("新密码长度需为6到20个字符");
+        }
+        if (newPassword.matches(".*[<>\"'|\\\\].*"))
+        {
+            return error("新密码不能包含非法字符：< > \" ' \\ |");
+        }
+        if (!newPassword.equals(confirmPassword))
+        {
+            return error("两次输入的密码不一致");
+        }
+        if (newPassword.equals(oldPassword))
+        {
+            return error("新密码不能与旧密码相同");
+        }
         LoginUser loginUser = getLoginUser();
         Long userId = loginUser.getUserId();
         SysUser user = userService.selectUserById(userId);
+        if (user == null || StringUtils.isEmpty(user.getPassword()))
+        {
+            return error("用户信息异常，请联系管理员");
+        }
         String password = user.getPassword();
         if (!SecurityUtils.matchesPassword(oldPassword, password))
         {
@@ -114,12 +230,13 @@ public class SysProfileController extends BaseController
         {
             return error("新密码不能与旧密码相同");
         }
-        newPassword = SecurityUtils.encryptPassword(newPassword);
-        if (userService.resetUserPwd(userId, newPassword) > 0)
+        String encryptedPassword = SecurityUtils.encryptPassword(newPassword);
+        if (userService.resetUserPwd(userId, encryptedPassword) > 0)
         {
-            // 更新缓存用户密码&密码最后更新时间
+            // 更新缓存用户密码&密码最后更新时间，仅保留当前会话，其他终端会话失效
             loginUser.getUser().setPwdUpdateDate(DateUtils.getNowDate());
-            loginUser.getUser().setPassword(newPassword);
+            loginUser.getUser().setPassword(encryptedPassword);
+            tokenService.delOtherLoginUsers(userId, loginUser.getToken());
             tokenService.setLoginUser(loginUser);
             return success();
         }

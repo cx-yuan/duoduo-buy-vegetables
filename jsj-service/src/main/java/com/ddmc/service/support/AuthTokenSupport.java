@@ -15,9 +15,13 @@ public interface AuthTokenSupport {
 
     String consumeSmsCode(String phone);
 
-    boolean tryAcquireNewUserLock(String lockKey);
+    /**
+     * 尝试获取新用户注册互斥锁；成功返回本次锁持有者令牌，失败返回 null。
+     * 释放时必须携带同一令牌，避免误删其他请求在锁过期后重新获取的锁。
+     */
+    String tryAcquireNewUserLock(String lockKey);
 
-    void releaseNewUserLock(String lockKey);
+    void releaseNewUserLock(String lockKey, String lockToken);
 
     boolean isDevProfile();
 }
