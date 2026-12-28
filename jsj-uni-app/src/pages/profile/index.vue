@@ -96,7 +96,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
 import { resolveResourceUrl } from '@/utils/mall'
@@ -129,7 +129,15 @@ const serviceEntries = [
 ]
 
 const isLoggedIn = computed(() => userStore.isLoggedIn)
-const displayProfile = computed(() => profile.value || userStore.userInfo || {})
+const displayProfile = computed(() => {
+  const currentId = userStore.currentUserId
+  const local = profile.value
+  if (local && currentId && local.userId !== undefined && local.userId !== null && local.userId !== ''
+    && String(local.userId) !== currentId) {
+    return userStore.userInfo || {}
+  }
+  return local || userStore.userInfo || {}
+})
 const nickname = computed(() => displayProfile.value.nickname || '多多买菜用户')
 const maskedPhone = computed(() => displayProfile.value.maskedPhone || '未绑定手机号')
 const avatarUrl = computed(() => resolveResourceUrl(displayProfile.value.avatar || ''))
@@ -148,20 +156,21 @@ const loadProfile = async (showLoading = false) => {
     return
   }
   const seq = ++profileSeq
-  const requestToken = userStore.token
+  const identity = userStore.captureIdentity()
   if (showLoading && !profile.value) {
     loading.value = true
   }
   loadError.value = false
   try {
     const res = await userStore.refreshProfile()
-    if (seq !== profileSeq || userStore.token !== requestToken) return
+    if (seq !== profileSeq || !userStore.isIdentityCurrent(identity, res && res.userId)) return
     if (res) {
       profile.value = res
       avatarError.value = false
     }
   } catch (e) {
-    if (seq === profileSeq && !profile.value) {
+    if (e && e.stale) return
+    if (seq === profileSeq && userStore.isIdentityCurrent(identity) && !profile.value) {
       loadError.value = true
     }
   } finally {
@@ -221,6 +230,18 @@ const handleLogout = () => {
 
 onShow(() => {
   loadProfile(true)
+})
+
+// 切换账号或退出登录时清除页面内旧用户资料，避免短暂展示其他账号信息
+watch(() => userStore.token, () => {
+  profileSeq++
+  profile.value = null
+  loading.value = false
+  loadError.value = false
+  avatarError.value = false
+  if (userStore.isLoggedIn) {
+    loadProfile(true)
+  }
 })
 
 onPullDownRefresh(async () => {

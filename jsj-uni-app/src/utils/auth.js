@@ -1,7 +1,5 @@
 const TOKEN_KEY = 'jsj_token'
 const USER_KEY = 'jsj_user_info'
-// 按当前登录身份隔离的本地缓存前缀（如待确认订单请求按 userId 存储，退出/失效时统一清理）
-const USER_SCOPED_STORAGE_PREFIXES = ['ddmc_order_pending_']
 
 export const getToken = () => uni.getStorageSync(TOKEN_KEY) || ''
 
@@ -22,26 +20,15 @@ export const setUserInfo = (info) => {
 }
 
 /**
- * 清理当前账号相关的本地缓存（仅清理带用户隔离前缀的键，不影响其他全局配置）
+ * 清理登录态（仅移除 Token 与当前用户资料）
+ *
+ * 注意：未确认结果的订单暂存（ddmc_order_pending_{userId}）按 userId 隔离保存，
+ * 退出登录、Token 失效或切换账号时不得删除，需保留以便同一消费者重新登录后恢复原请求，
+ * 且不同消费者之间互不读取、互不覆盖。
  */
-export const clearUserScopedStorage = () => {
-  try {
-    const info = uni.getStorageInfoSync()
-    const keys = (info && info.keys) || []
-    keys.forEach((key) => {
-      if (USER_SCOPED_STORAGE_PREFIXES.some((prefix) => key.indexOf(prefix) === 0)) {
-        uni.removeStorageSync(key)
-      }
-    })
-  } catch (e) {
-    // 清理缓存失败不影响退出/失效主流程
-  }
-}
-
 export const clearAuth = () => {
   uni.removeStorageSync(TOKEN_KEY)
   uni.removeStorageSync(USER_KEY)
-  clearUserScopedStorage()
 }
 
 export const isLoggedIn = () => !!getToken()

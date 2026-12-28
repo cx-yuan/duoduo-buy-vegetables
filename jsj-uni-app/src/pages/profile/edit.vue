@@ -96,7 +96,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
 import { updateProfile, uploadAvatar } from '@/api/user'
@@ -129,6 +129,12 @@ const onAvatarError = () => {
 
 const applyProfile = (data) => {
   if (!data) return
+  // 禁止将其他账号的资料应用到当前页面
+  const currentId = userStore.currentUserId
+  if (currentId && data.userId !== undefined && data.userId !== null && data.userId !== ''
+    && String(data.userId) !== currentId) {
+    return
+  }
   avatarPath.value = data.avatar || ''
   avatarError.value = false
   maskedPhone.value = data.maskedPhone || '未绑定手机号'
@@ -139,28 +145,42 @@ const applyProfile = (data) => {
   }
 }
 
+const resetPageState = () => {
+  loadSeq++
+  loaded.value = false
+  loading.value = false
+  loadError.value = false
+  saving.value = false
+  uploading.value = false
+  form.nickname = ''
+  form.bio = ''
+  avatarPath.value = ''
+  avatarError.value = false
+  maskedPhone.value = '未绑定手机号'
+}
+
 const loadProfile = async (showLoading = false) => {
   if (!userStore.isLoggedIn) {
-    loading.value = false
-    loadError.value = false
+    resetPageState()
     return
   }
   const seq = ++loadSeq
-  const requestToken = userStore.token
+  const identity = userStore.captureIdentity()
   if (showLoading || !loaded.value) {
     loading.value = true
   }
   loadError.value = false
   try {
     const res = await userStore.refreshProfile()
-    if (seq !== loadSeq || userStore.token !== requestToken) return
+    if (seq !== loadSeq || !userStore.isIdentityCurrent(identity, res && res.userId)) return
     if (res) {
       applyProfile(res)
     } else if (!loaded.value) {
       applyProfile(userStore.userInfo)
     }
   } catch (e) {
-    if (seq === loadSeq && !loaded.value) {
+    if (e && e.stale) return
+    if (seq === loadSeq && userStore.isIdentityCurrent(identity) && !loaded.value) {
       loadError.value = true
     }
   } finally {
@@ -192,9 +212,12 @@ const chooseAvatar = () => {
 
 const doUploadAvatar = async (filePath) => {
   if (uploading.value) return
+  const identity = userStore.captureIdentity()
   uploading.value = true
   try {
     const res = await uploadAvatar(filePath)
+    // 响应返回时校验当前 Token / 用户ID 是否仍与发起时一致，旧账号结果不得覆盖新账号
+    if (!userStore.isIdentityCurrent(identity, res && res.userId)) return
     if (res) {
       avatarPath.value = res.avatar || ''
       avatarError.value = false
@@ -203,7 +226,8 @@ const doUploadAvatar = async (filePath) => {
       uni.showToast({ title: '头像已更新', icon: 'none' })
     }
   } catch (e) {
-    // 失败提示已由 api/user.js 统一处理
+    if (e && e.stale) return
+    // 失败提示已由 api/user.js 统一处理；账号已变化时静默忽略
   } finally {
     uploading.value = false
   }
@@ -225,9 +249,12 @@ const handleSave = async () => {
     uni.showToast({ title: '个人简介长度不能超过100个字符', icon: 'none' })
     return
   }
+  const identity = userStore.captureIdentity()
   saving.value = true
   try {
     const res = await updateProfile({ nickname, bio })
+    // 旧账号的保存成功响应不得覆盖新账号资料、不得触发新账号页面跳转
+    if (!userStore.isIdentityCurrent(identity, res && res.userId)) return
     if (res) {
       userStore.setProfile(res)
       form.nickname = res.nickname || nickname
@@ -237,10 +264,13 @@ const handleSave = async () => {
     }
     uni.showToast({ title: '资料已保存', icon: 'none' })
     setTimeout(() => {
-      goBack()
+      if (userStore.isIdentityCurrent(identity)) {
+        goBack()
+      }
     }, 400)
   } catch (e) {
-    // 业务错误与网络异常已由 request.js 统一提示
+    if (e && e.stale) return
+    // 业务错误与网络异常已由 request.js 统一提示；账号已变化时静默忽略
   } finally {
     saving.value = false
   }
@@ -261,6 +291,14 @@ const goLogin = () => {
 
 onShow(() => {
   loadProfile(!loaded.value)
+})
+
+// 切换账号或退出登录时清除页面内旧用户资料，避免短暂展示其他账号信息
+watch(() => userStore.token, () => {
+  resetPageState()
+  if (userStore.isLoggedIn) {
+    loadProfile(true)
+  }
 })
 </script>
 

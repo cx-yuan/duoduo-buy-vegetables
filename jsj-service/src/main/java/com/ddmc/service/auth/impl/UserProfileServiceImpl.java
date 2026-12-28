@@ -92,8 +92,27 @@ public class UserProfileServiceImpl implements UserProfileService {
         if (userId == null) {
             throw new BusinessException("未登录");
         }
-        User existing = requireActiveUser(userId);
-        String newAvatar = avatarStorage.storeAvatar(originalFilename, content);
+        // 用户行锁串行化同一消费者的并发头像更新，保证旧头像读取、引用判断与更新顺序一致
+        User locked = userMapper.lockById(userId);
+        if (locked == null || Integer.valueOf(1).equals(locked.getIsDelete())) {
+            throw new BusinessException("用户不存在");
+        }
+        if (!Integer.valueOf(USER_STATUS_NORMAL).equals(locked.getStatus())) {
+            throw new BusinessException("账号已被禁用，请联系客服");
+        }
+        String oldAvatar = locked.getAvatar();
+        String newAvatar = avatarStorage.storeAvatar(userId, originalFilename, content);
+        // 事务回滚/异常时清理本次新增且未被引用的头像文件（新路径唯一且仅本次事务写入）
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                        avatarStorage.deleteOwnedAvatarQuietly(userId, newAvatar);
+                    }
+                }
+            });
+        }
         int rows;
         try {
             rows = userMapper.update(null, Wrappers.<User>lambdaUpdate()
@@ -102,14 +121,18 @@ public class UserProfileServiceImpl implements UserProfileService {
                     .set(User::getAvatar, newAvatar)
                     .set(User::getUpdateTime, LocalDateTime.now()));
         } catch (RuntimeException e) {
-            avatarStorage.deleteAvatarQuietly(newAvatar);
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                avatarStorage.deleteOwnedAvatarQuietly(userId, newAvatar);
+            }
             throw e;
         }
         if (rows <= 0) {
-            avatarStorage.deleteAvatarQuietly(newAvatar);
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                avatarStorage.deleteOwnedAvatarQuietly(userId, newAvatar);
+            }
             throw new BusinessException("头像更新失败，请重试");
         }
-        cleanupOldAvatarAfterCommit(userId, existing.getAvatar(), newAvatar);
+        scheduleCleanupOldAvatarAfterCommit(userId, oldAvatar, newAvatar);
         log.info("[profile] 消费者更新头像 userId={}", userId);
         return getProfile(userId);
     }
@@ -140,29 +163,39 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     /**
-     * 仅清理当前用户此前由本接口上传、且未被其他用户引用的旧头像文件；
-     * 延迟到事务提交后执行，避免事务回滚时误删仍在使用的旧文件。
+     * 旧头像仅在数据库事务成功提交后清理：
+     * <ul>
+     *     <li>仅当旧头像属于当前消费者的独立命名空间 /profile/avatar/consumer/{userId}/... 时才可能清理；
+     *         历史路径、外部 URL（含微信头像）、后台管理员/团长头像、他人头像一律保留</li>
+     *     <li>清理前确认不存在其他有效引用：其他未删除消费者 + 有效后台账号（sys_user.del_flag = '0'）</li>
+     * </ul>
      */
-    private void cleanupOldAvatarAfterCommit(Long userId, String oldAvatar, String newAvatar) {
-        if (!StringUtils.hasText(oldAvatar) || oldAvatar.equals(newAvatar)
-                || !avatarStorage.isConsumerAvatarPath(oldAvatar)) {
+    private void scheduleCleanupOldAvatarAfterCommit(Long userId, String oldAvatar, String newAvatar) {
+        if (!StringUtils.hasText(oldAvatar) || oldAvatar.equals(newAvatar)) {
             return;
         }
-        Long refCount = userMapper.selectCount(Wrappers.<User>lambdaQuery()
+        if (!avatarStorage.isOwnedConsumerAvatarPath(userId, oldAvatar)) {
+            return;
+        }
+        Long consumerRefs = userMapper.selectCount(Wrappers.<User>lambdaQuery()
                 .eq(User::getAvatar, oldAvatar)
                 .ne(User::getId, userId));
-        if (refCount != null && refCount > 0) {
+        if (consumerRefs != null && consumerRefs > 0) {
+            return;
+        }
+        Integer adminRefs = userMapper.countAdminUsersByAvatar(oldAvatar);
+        if (adminRefs != null && adminRefs > 0) {
             return;
         }
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    avatarStorage.deleteAvatarQuietly(oldAvatar);
+                    avatarStorage.deleteOwnedAvatarQuietly(userId, oldAvatar);
                 }
             });
         } else {
-            avatarStorage.deleteAvatarQuietly(oldAvatar);
+            avatarStorage.deleteOwnedAvatarQuietly(userId, oldAvatar);
         }
     }
 

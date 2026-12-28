@@ -173,7 +173,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
 import { getCartList, updateCartQuantity, updateCartChecked, updateCartCheckedAll, deleteCartItem, deleteCartItems } from '@/api/cart'
@@ -276,25 +276,34 @@ const onImageError = (cartItemId) => {
   imageErrors[cartItemId] = true
 }
 
+let cartSeq = 0
+
 const loadCart = async () => {
   if (!userStore.isLoggedIn) {
+    cartSeq++
     cart.value = createEmptyCart()
     loaded.value = false
     loading.value = false
     loadError.value = false
     return
   }
+  const seq = ++cartSeq
+  const identity = userStore.captureIdentity()
   if (!loaded.value) loading.value = true
   loadError.value = false
   try {
     const res = await getCartList()
+    if (seq !== cartSeq || !userStore.isIdentityCurrent(identity)) return
     cart.value = normalizeCart(res)
     loaded.value = true
   } catch (e) {
+    if (seq !== cartSeq || !userStore.isIdentityCurrent(identity)) return
     // 业务提示已由 request.js 统一弹出
     if (!loaded.value) loadError.value = true
   } finally {
-    loading.value = false
+    if (seq === cartSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -472,6 +481,21 @@ const goLogin = () => {
 onShow(() => {
   refreshPendingRequest()
   loadCart()
+})
+
+// 切换账号或退出登录时清除页面内旧账号数据与待确认请求展示，仅按当前账号重新加载
+watch(() => userStore.token, () => {
+  cartSeq++
+  pendingRequest.value = null
+  cart.value = createEmptyCart()
+  loaded.value = false
+  loadError.value = false
+  loading.value = false
+  busyKey.value = ''
+  if (userStore.isLoggedIn) {
+    refreshPendingRequest()
+    loadCart()
+  }
 })
 </script>
 

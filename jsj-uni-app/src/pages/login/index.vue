@@ -161,7 +161,12 @@ const handleLogin = async () => {
   }
   loading.value = true
   try {
-    await userStore.login(phone.value, code.value)
+    const res = await userStore.login(phone.value, code.value)
+    // 并发登录/期间退出导致旧登录响应失效时不跳转
+    if (!res || !res.token) {
+      uni.showToast({ title: '登录状态已变化，请重试', icon: 'none' })
+      return
+    }
     uni.reLaunch({ url: '/pages/index/index' })
   } catch (e) {
     // 验证码错误、账号禁用等业务提示与网络异常已由 request.js 统一提示

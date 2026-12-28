@@ -71,7 +71,7 @@ public class NewUserRegistrar {
         }
         User user = createNewUser(
                 StringUtils.hasText(nickname) ? nickname : "微信用户" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x10000)),
-                avatar,
+                normalizeExternalAvatar(avatar),
                 SOURCE_WX_MINI);
         UserSensitiveInfo info = new UserSensitiveInfo();
         info.setUserId(user.getId());
@@ -82,6 +82,24 @@ public class NewUserRegistrar {
         info.setIsDelete(0);
         sensitiveInfoMapper.insert(info);
         return user;
+    }
+
+    /**
+     * 微信首次注册传入的头像仅接受外部 http(s) 地址（长度不超过 user.avatar 上限）；
+     * 本地相对路径（如 /profile/...）或其他非法值一律忽略，避免被误认为本地头像文件归属依据。
+     */
+    private String normalizeExternalAvatar(String avatar) {
+        if (!StringUtils.hasText(avatar)) {
+            return null;
+        }
+        String value = avatar.trim();
+        if (value.length() > 255) {
+            return null;
+        }
+        if (value.contains("..") || !value.matches("(?i)^https?://.+")) {
+            return null;
+        }
+        return value;
     }
 
     private User createNewUser(String nickname, String avatar, Integer sourceType) {

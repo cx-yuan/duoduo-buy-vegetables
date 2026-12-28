@@ -259,6 +259,8 @@ const pendingRequest = ref(null)
 let previousSignature = ''
 let loadedOnce = false
 let previewSeq = 0
+// 当前页面内 pendingRequest 所属用户ID，用于账号切换时避免混用/误清其他账号的暂存
+let pendingOwnerUserId = ''
 
 const items = computed(() => (preview.value && preview.value.items) || [])
 
@@ -280,20 +282,36 @@ function currentUserId() {
   return resolvePendingOrderUserId(userStore)
 }
 
-function savePendingRequest(data) {
-  savePendingOrderRequest(currentUserId(), data)
+function savePendingRequest(userId, data) {
+  savePendingOrderRequest(userId, data)
 }
 
-function clearPendingRequest() {
-  clearPendingOrderRequest(currentUserId())
-  pendingRequest.value = null
+function clearPendingForUser(userId) {
+  const uid = userId === undefined || userId === null ? '' : String(userId)
+  if (uid) {
+    // 仅清理指定用户（发起请求时身份）的暂存，不误清当前新账号的订单请求
+    clearPendingOrderRequest(uid)
+  }
+  // 仅当页面当前仍属于该用户时才清除页面内待确认请求
+  if (!uid || currentUserId() === uid) {
+    pendingRequest.value = null
+    pendingOwnerUserId = ''
+  }
 }
 
 function restorePendingRequest() {
-  if (pendingRequest.value) return
-  const stored = loadPendingOrderRequest(currentUserId())
+  const userId = currentUserId()
+  if (!userId) return
+  if (pendingRequest.value) {
+    if (!pendingOwnerUserId || pendingOwnerUserId === userId) return
+    // 页面内暂存属于旧账号：清除内存状态并按当前账号重新恢复
+    pendingRequest.value = null
+    pendingOwnerUserId = ''
+  }
+  const stored = loadPendingOrderRequest(userId)
   if (stored) {
     pendingRequest.value = stored
+    pendingOwnerUserId = userId
     clientRequestId.value = stored.clientRequestId
     if (stored.payload && stored.payload.remark) {
       remark.value = stored.payload.remark
@@ -380,6 +398,19 @@ const handleSubmit = async () => {
   if (submitting.value) return
   if (!pendingRequest.value && loading.value) return
 
+  // 记录发起提交时的用户身份与会话标识：异步响应仅按该身份处理对应暂存，不影响其他/新账号
+  const submitUserId = currentUserId()
+  const submitIdentity = userStore.captureIdentity()
+  if (!submitUserId || !submitIdentity.token) {
+    uni.showToast({ title: '请先登录后提交订单', icon: 'none' })
+    return
+  }
+  if (pendingRequest.value && pendingOwnerUserId && pendingOwnerUserId !== submitUserId) {
+    pendingRequest.value = null
+    pendingOwnerUserId = ''
+    restorePendingRequest()
+  }
+
   let requestId
   let payload
   if (pendingRequest.value) {
@@ -388,7 +419,7 @@ const handleSubmit = async () => {
     payload = pendingRequest.value.payload
     if (!payload.expectedPickupPointName) {
       // 兼容旧暂存结构：补齐后按当前数据重新确认
-      clearPendingRequest()
+      clearPendingForUser(submitUserId)
       clientRequestId.value = generateRequestId()
       uni.showToast({ title: '上次请求信息不完整，请重新确认后提交', icon: 'none' })
       loadPreview(false)
@@ -418,7 +449,8 @@ const handleSubmit = async () => {
       display: buildPendingOrderDisplay(preview.value, remark.value),
       createdAt: Date.now()
     }
-    savePendingRequest(pendingRequest.value)
+    pendingOwnerUserId = submitUserId
+    savePendingRequest(submitUserId, pendingRequest.value)
   }
 
   submitting.value = true
@@ -428,19 +460,25 @@ const handleSubmit = async () => {
     if (!orderId) {
       throw new Error('订单创建结果异常')
     }
-    // 订单已创建（或幂等返回原订单）：清除暂存并进入支付页
-    clearPendingRequest()
+    // 订单已创建（或幂等返回原订单）：仅清除发起请求用户的暂存，不误清当前新账号的订单请求
+    clearPendingForUser(submitUserId)
+    // 旧账号的订单响应不得触发新账号页面跳转
+    if (!userStore.isIdentityCurrent(submitIdentity) || currentUserId() !== submitUserId) {
+      return
+    }
     uni.redirectTo({ url: '/pages/order/pay?orderId=' + orderId })
   } catch (e) {
     // 明确区分业务拒绝 / 需要重新确认 / 网络故障 / 结果未知 / 登录失效，避免普通业务异常被误判为待确认请求
     const errorCategory = classifyOrderSubmitError(e)
+    const identitySame = userStore.isIdentityCurrent(submitIdentity) && currentUserId() === submitUserId
     if (errorCategory === ORDER_SUBMIT_ERROR.UNAUTHORIZED) {
       // 登录失效：保留原请求标识与原始内容，request.js 已跳转登录页，重新登录后可从原入口恢复
       return
     }
     if (errorCategory === ORDER_SUBMIT_ERROR.CONFIRM_REQUIRED) {
-      // 订单信息变化（价格/数量/自提点/提货日期/地址等）：服务端未创建订单，清除暂存并重新确认
-      clearPendingRequest()
+      // 订单信息变化（价格/数量/自提点/提货日期/地址等）：服务端未创建订单，仅清除发起请求用户暂存
+      clearPendingForUser(submitUserId)
+      if (!identitySame) return
       clientRequestId.value = generateRequestId()
       uni.showModal({
         title: '订单信息已变化',
@@ -452,19 +490,22 @@ const handleSubmit = async () => {
       })
     } else if (errorCategory === ORDER_SUBMIT_ERROR.ORDER_CONFLICT) {
       // 请求标识已关联已有订单：订单可能已创建，保留原暂存请求，不按明确未创建处理
+      if (!identitySame) return
       uni.showModal({
         title: '该请求已关联已有订单',
         content: '该提交请求已关联已创建的订单，请前往“我的订单”查看，勿重复提交；如确认订单已创建，可点击“放弃恢复该请求”。',
         showCancel: false
       })
     } else if (errorCategory === ORDER_SUBMIT_ERROR.BUSINESS_REJECTED) {
-      // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，清除暂存并刷新
-      clearPendingRequest()
+      // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，仅清除发起请求用户暂存
+      clearPendingForUser(submitUserId)
+      if (!identitySame) return
       clientRequestId.value = generateRequestId()
       uni.showToast({ title: (e && (e.msg || e.message)) || '订单提交失败，请稍后重试', icon: 'none' })
       loadPreview(false)
     } else if (errorCategory === ORDER_SUBMIT_ERROR.NETWORK_FAILURE) {
       // 网络故障：请求可能未到达服务端，保留原请求标识与原始内容，安全重试不会重复下单
+      if (!identitySame) return
       uni.showModal({
         title: '网络异常，订单未提交成功',
         content: '已保留本次请求标识与原始提交内容，请检查网络后点击“重试提交订单”，系统按请求标识幂等处理，不会重复下单。',
@@ -472,6 +513,7 @@ const handleSubmit = async () => {
       })
     } else {
       // 结果未知（超时/HTTP 5xx/服务端异常/响应异常）：保留原请求标识与原始内容，安全重试，避免重复下单
+      if (!identitySame) return
       uni.showModal({
         title: '提交结果未确认',
         content: '已保留本次请求标识与原始提交内容，请点击“重试提交订单”安全重试，系统不会重复下单。',
@@ -490,7 +532,7 @@ const handleAbandonPending = () => {
     content: '放弃后仅移除本地待确认的请求记录，不会取消已创建的订单；如订单已创建，可在“我的订单”中查看。确定放弃吗？',
     success: (res) => {
       if (!res.confirm) return
-      clearPendingRequest()
+      clearPendingForUser(currentUserId())
       clientRequestId.value = generateRequestId()
       loadPreview(true)
     }

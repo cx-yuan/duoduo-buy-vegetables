@@ -155,7 +155,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onLoad, onShow, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
 import { getOrderList, cancelOrder } from '@/api/order'
@@ -367,6 +367,23 @@ onShow(() => {
     return
   }
   loadPage(true)
+})
+
+// 切换账号或退出登录时清除页面内旧账号数据与待确认请求展示，仅按当前账号重新加载
+watch(() => userStore.token, () => {
+  requestSeq++
+  pendingRequest.value = null
+  list.value = []
+  total.value = 0
+  hasMore.value = false
+  loading.value = false
+  loadingMore.value = false
+  loadError.value = false
+  cancelingId.value = ''
+  if (userStore.isLoggedIn) {
+    refreshPendingRequest()
+    loadPage(true)
+  }
 })
 
 onReachBottom(() => {
