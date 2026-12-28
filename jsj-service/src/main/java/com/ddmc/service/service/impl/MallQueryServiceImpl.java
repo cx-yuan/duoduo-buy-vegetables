@@ -192,13 +192,13 @@ public class MallQueryServiceImpl implements IMallQueryService {
         if (spuId == null) {
             throw new BusinessException("商品ID不能为空");
         }
-        DdProductSpu spu = ddProductSpuService.getById(spuId);
-        if (spu == null || !Objects.equals(spu.getPublishStatus(), PUBLISH_STATUS_ONLINE)) {
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
+        // 与商城列表、轮播图目标使用同一可见性规则：未删除、已上架、所属分类及上级均有效、存在启用SKU
+        if (!mallCatalogSupport.isProductVisible(spuId, validCategories)) {
             throw new BusinessException("商品已下架或不存在");
         }
-        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
-        if (spu.getCategoryId() == null || !validCategories.containsKey(spu.getCategoryId())) {
-            // 所属分类或其上级分类已停用/删除，按不可用处理
+        DdProductSpu spu = ddProductSpuService.getById(spuId);
+        if (spu == null) {
             throw new BusinessException("商品已下架或不存在");
         }
 

@@ -40,13 +40,9 @@ public interface DdBannerMapper extends BaseMapper<DdBanner> {
     List<ConsumerBannerVo> selectConsumerBanners();
 
     /**
-     * 跳转商品选项（仅已上架且未删除商品，供管理端选择组件使用，最多50条）
+     * 跳转商品选项（与商城商品可见性一致：未删除、已上架、所属分类有效且存在启用SKU，最多50条）
      */
-    List<BannerTargetOptionVo> selectProductTargetOptions(@Param("keyword") String keyword);
-
-    /**
-     * 跳转分类选项（仅启用且未删除分类，供管理端选择组件使用）
-     */
-    List<BannerTargetOptionVo> selectCategoryTargetOptions();
+    List<BannerTargetOptionVo> selectProductTargetOptions(@Param("keyword") String keyword,
+                                                          @Param("categoryIds") List<Long> categoryIds);
 
 }

@@ -78,7 +78,8 @@ public class CommonController
     }
 
     /**
-     * 通用上传请求（单个）
+     * 通用文档上传请求（单个，供通用文件上传组件使用）
+     * 注意：通用文档不会通过 /profile 公开静态资源路径对外提供访问，仅商城图片使用图片上传接口
      */
     @PostMapping("/upload")
     public AjaxResult uploadFile(MultipartFile file) throws Exception
@@ -87,7 +88,31 @@ public class CommonController
         {
             // 上传文件路径
             String filePath = RuoYiConfig.getUploadPath();
-            // 上传并返回新文件名称（商城图片上传：仅允许安全图片类型并校验真实图片内容）
+            // 上传并返回新文件名称
+            String fileName = FileUploadUtils.upload(filePath, file);
+            String url = serverConfig.getUrl() + fileName;
+            AjaxResult ajax = AjaxResult.success();
+            ajax.put("url", url);
+            ajax.put("fileName", fileName);
+            ajax.put("newFileName", FileUtils.getName(fileName));
+            ajax.put("originalFilename", file.getOriginalFilename());
+            return ajax;
+        }
+        catch (Exception e)
+        {
+            return AjaxResult.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 商城图片上传请求（单个）：仅允许安全图片类型并校验真实图片内容（文件头魔数）
+     */
+    @PostMapping("/uploadImage")
+    public AjaxResult uploadImageFile(MultipartFile file) throws Exception
+    {
+        try
+        {
+            String filePath = RuoYiConfig.getUploadPath();
             String fileName = FileUploadUtils.uploadImage(filePath, file);
             String url = serverConfig.getUrl() + fileName;
             AjaxResult ajax = AjaxResult.success();
@@ -104,7 +129,7 @@ public class CommonController
     }
 
     /**
-     * 通用上传请求（多个）
+     * 通用文档上传请求（多个，供通用文件上传组件使用）
      */
     @PostMapping("/uploads")
     public AjaxResult uploadFiles(List<MultipartFile> files) throws Exception
@@ -119,7 +144,42 @@ public class CommonController
             List<String> originalFilenames = new ArrayList<String>();
             for (MultipartFile file : files)
             {
-                // 上传并返回新文件名称（商城图片上传：仅允许安全图片类型并校验真实图片内容）
+                // 上传并返回新文件名称
+                String fileName = FileUploadUtils.upload(filePath, file);
+                String url = serverConfig.getUrl() + fileName;
+                urls.add(url);
+                fileNames.add(fileName);
+                newFileNames.add(FileUtils.getName(fileName));
+                originalFilenames.add(file.getOriginalFilename());
+            }
+            AjaxResult ajax = AjaxResult.success();
+            ajax.put("urls", StringUtils.join(urls, FILE_DELIMITER));
+            ajax.put("fileNames", StringUtils.join(fileNames, FILE_DELIMITER));
+            ajax.put("newFileNames", StringUtils.join(newFileNames, FILE_DELIMITER));
+            ajax.put("originalFilenames", StringUtils.join(originalFilenames, FILE_DELIMITER));
+            return ajax;
+        }
+        catch (Exception e)
+        {
+            return AjaxResult.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 商城图片上传请求（多个）：仅允许安全图片类型并校验真实图片内容
+     */
+    @PostMapping("/uploadImages")
+    public AjaxResult uploadImages(List<MultipartFile> files) throws Exception
+    {
+        try
+        {
+            String filePath = RuoYiConfig.getUploadPath();
+            List<String> urls = new ArrayList<String>();
+            List<String> fileNames = new ArrayList<String>();
+            List<String> newFileNames = new ArrayList<String>();
+            List<String> originalFilenames = new ArrayList<String>();
+            for (MultipartFile file : files)
+            {
                 String fileName = FileUploadUtils.uploadImage(filePath, file);
                 String url = serverConfig.getUrl() + fileName;
                 urls.add(url);

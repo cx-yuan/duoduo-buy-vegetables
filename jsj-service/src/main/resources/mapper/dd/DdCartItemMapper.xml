@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdCartItemMapper">
+
+    <!-- 用户全部未删除购物车明细 -->
+    <select id="selectByUserId" resultType="com.ddmc.service.model.DdCartItem">
+        SELECT *
+        FROM dd_cart_item
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+        ORDER BY create_time DESC, id DESC
+    </select>
+
+    <!-- 按用户与SKU加行锁（包含已逻辑删除记录，用于合并数量或恢复原记录） -->
+    <select id="selectByUserAndSkuForUpdate" resultType="com.ddmc.service.model.DdCartItem">
+        SELECT *
+        FROM dd_cart_item
+        WHERE user_id = #{userId}
+          AND sku_id = #{skuId}
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <!-- 按明细ID与用户加行锁（仅未删除记录，校验归属） -->
+    <select id="selectByIdAndUserIdForUpdate" resultType="com.ddmc.service.model.DdCartItem">
+        SELECT *
+        FROM dd_cart_item
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 按明细ID与用户查询（仅未删除记录，校验归属） -->
+    <select id="selectByIdAndUserId" resultType="com.ddmc.service.model.DdCartItem">
+        SELECT *
+        FROM dd_cart_item
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_delete = 0
+        LIMIT 1
+    </select>
+
+    <!-- 新增合并/恢复：按唯一索引 user_id + sku_id 定位原记录（含已逻辑删除记录），更新数量并置为未删除、已勾选 -->
+    <update id="restoreOrUpdateCartItem">
+        UPDATE dd_cart_item
+        SET quantity = #{quantity},
+            is_checked = 1,
+            is_delete = 0,
+            update_by = #{operatorId},
+            update_time = #{now}
+        WHERE user_id = #{userId}
+          AND sku_id = #{skuId}
+    </update>
+
+    <!-- 更新数量（校验归属） -->
+    <update id="updateQuantityByIdAndUser">
+        UPDATE dd_cart_item
+        SET quantity = #{quantity},
+            update_by = #{operatorId},
+            update_time = #{now}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_delete = 0
+    </update>
+
+    <!-- 单项勾选状态（校验归属） -->
+    <update id="updateCheckedByIdAndUser">
+        UPDATE dd_cart_item
+        SET is_checked = #{checked},
+            update_by = #{operatorId},
+            update_time = #{now}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_delete = 0
+    </update>
+
+    <!-- 全选/取消全选 -->
+    <update id="updateCheckedAllByUser">
+        UPDATE dd_cart_item
+        SET is_checked = #{checked},
+            update_by = #{operatorId},
+            update_time = #{now}
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+    </update>
+
+    <!-- 批量逻辑删除（校验归属） -->
+    <update id="logicDeleteByIds">
+        UPDATE dd_cart_item
+        SET is_delete = 1,
+            update_by = #{operatorId},
+            update_time = #{now}
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+          AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!-- 购物车数量统计 -->
+    <select id="selectCartCount" resultType="com.ddmc.service.dto.cart.CartCountVo">
+        SELECT COALESCE(SUM(quantity), 0) AS total_quantity,
+               COUNT(1) AS item_count
+        FROM dd_cart_item
+        WHERE user_id = #{userId}
+          AND is_delete = 0
+    </select>
+
+</mapper>

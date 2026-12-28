@@ -1,0 +1,766 @@
+<template>
+  <view class="cart-page" :class="{ 'has-bar': userStore.isLoggedIn && items.length > 0 }">
+    <!-- 未登录：提示登录，不发起需要鉴权的请求 -->
+    <view class="login-card" v-if="!userStore.isLoggedIn">
+      <text class="login-card-title">登录后查看购物车</text>
+      <text class="login-card-desc">登录后可管理购物车商品，查看最新价格与库存</text>
+      <view class="primary-btn" @click="goLogin">去登录</view>
+    </view>
+
+    <template v-else>
+      <!-- 首次加载 -->
+      <view class="state-box" v-if="loading && !loaded">
+        <text class="state-text">加载中...</text>
+      </view>
+
+      <!-- 首次加载失败 -->
+      <view class="state-box" v-else-if="loadError && !loaded">
+        <text class="state-text">加载失败，请检查网络后重试</text>
+        <view class="state-btn" @click="loadCart()">重新加载</view>
+      </view>
+
+      <!-- 空购物车状态 -->
+      <view class="empty-card" v-else-if="loaded && items.length === 0">
+        <text class="empty-title">购物车还是空的</text>
+        <text class="empty-desc">去挑选一些新鲜好物加入购物车吧</text>
+        <view class="primary-btn small" @click="goHome">去逛逛</view>
+      </view>
+
+      <template v-else>
+        <!-- 失效商品汇总提示 -->
+        <view class="invalid-tip" v-if="invalidCount > 0">
+          <text class="invalid-tip-text">购物车中有 {{ invalidCount }} 件失效商品，不参与结算，可取消勾选或删除</text>
+        </view>
+
+        <view class="cart-list">
+          <view class="cart-item" :class="{ invalid: !item.valid }" v-for="item in items" :key="item.cartItemId">
+            <!-- 勾选框：失效商品也可取消勾选 -->
+            <view class="check-wrap" @click="toggleChecked(item)">
+              <view class="checkbox" :class="{ checked: item.checked, disabled: isBusy(item) }">
+                <text v-if="item.checked" class="check-mark">✓</text>
+              </view>
+            </view>
+
+            <view class="item-cover-wrap" @click="goProduct(item)">
+              <image
+                v-if="item.coverImage && !imageErrors[item.cartItemId]"
+                class="item-cover"
+                :src="resolveResourceUrl(item.coverImage)"
+                mode="aspectFill"
+                @error="onImageError(item.cartItemId)"
+              />
+              <view v-else class="item-cover placeholder">
+                <text class="cover-placeholder-text">暂无图片</text>
+              </view>
+              <text class="invalid-badge" v-if="!item.valid">已失效</text>
+            </view>
+
+            <view class="item-info">
+              <view class="item-head">
+                <text class="item-name" :class="{ muted: !item.valid }" @click="goProduct(item)">{{ item.spuName || '商品已失效' }}</text>
+                <text
+                  class="delete-btn"
+                  :class="{ disabled: isBusy(item) }"
+                  @click="handleDelete(item)"
+                >删除</text>
+              </view>
+
+              <text class="item-spec">{{ specLine(item) }}</text>
+              <text class="invalid-reason" v-if="!item.valid">{{ item.invalidReason || '商品已失效，不参与结算' }}</text>
+
+              <view class="item-bottom">
+                <view class="price-wrap">
+                  <text class="item-price" :class="{ muted: !item.valid }">{{ formatPrice(item.salePriceCent) }}</text>
+                  <text class="item-unit" v-if="item.unitName">/{{ item.unitName }}</text>
+                </view>
+
+                <!-- 数量调整器：仅有效商品可调整 -->
+                <view class="stepper" v-if="item.valid">
+                  <view
+                    class="step-btn"
+                    :class="{ disabled: isBusy(item) || item.quantity <= 1 }"
+                    @click="changeQuantity(item, -1)"
+                  >-</view>
+                  <text class="step-value">{{ item.quantity }}</text>
+                  <view
+                    class="step-btn"
+                    :class="{ disabled: isBusy(item) || isMaxQuantity(item) }"
+                    @click="changeQuantity(item, 1)"
+                  >+</view>
+                </view>
+                <text class="invalid-qty" v-else>×{{ item.quantity }}</text>
+              </view>
+
+              <view class="subtotal-row">
+                <text class="subtotal-label">小计</text>
+                <text class="subtotal-value" :class="{ muted: !item.valid }">{{ formatPrice(item.subtotalCent) }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 底部固定：全选、合计金额、结算入口（本阶段不产生真实下单与支付） -->
+        <view class="bottom-bar">
+          <view class="all-check" @click="toggleAll">
+            <view class="checkbox" :class="{ checked: cart.allChecked, disabled: busyKey === 'all' }">
+              <text v-if="cart.allChecked" class="check-mark">✓</text>
+            </view>
+            <text class="all-check-text">全选</text>
+          </view>
+
+          <view class="summary">
+            <view class="summary-main">
+              <text class="summary-label">合计：</text>
+              <text class="summary-amount">{{ formatPrice(cart.validCheckedAmountCent) }}</text>
+            </view>
+            <text class="summary-sub">有效商品共 {{ cart.validCheckedQuantity }} 件</text>
+            <text class="summary-invalid" v-if="cart.invalidCheckedCount > 0">
+              另有 {{ cart.invalidCheckedCount }} 件失效商品已选，不参与结算
+            </text>
+          </view>
+
+          <view
+            class="checkout-btn"
+            :class="{ disabled: cart.validCheckedQuantity <= 0 }"
+            @click="handleCheckout"
+          >去结算</view>
+        </view>
+      </template>
+    </template>
+
+    <view class="safe-bottom" v-if="!userStore.isLoggedIn || items.length === 0"></view>
+  </view>
+</template>
+
+<script setup>
+import { ref, reactive, computed } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { useUserStore } from '@/store/modules/user'
+import { getCartList, updateCartQuantity, updateCartChecked, updateCartCheckedAll, deleteCartItem } from '@/api/cart'
+import { resolveResourceUrl, formatPrice } from '@/utils/mall'
+import { buildCartSelectionPayload } from '@/utils/cart'
+
+const MAX_QUANTITY = 999
+
+const userStore = useUserStore()
+const cart = ref(createEmptyCart())
+const loading = ref(false)
+const loaded = ref(false)
+const loadError = ref(false)
+const busyKey = ref('')
+const imageErrors = reactive({})
+
+function createEmptyCart() {
+  return {
+    items: [],
+    checkedValidItemIds: [],
+    validCheckedQuantity: 0,
+    validCheckedAmountCent: 0,
+    invalidCheckedCount: 0,
+    invalidCheckedAmountCent: 0,
+    allChecked: false,
+    totalQuantity: 0,
+    itemCount: 0
+  }
+}
+
+function normalizeCart(res) {
+  const base = createEmptyCart()
+  if (!res) return base
+  return {
+    items: Array.isArray(res.items) ? res.items : [],
+    checkedValidItemIds: Array.isArray(res.checkedValidItemIds) ? res.checkedValidItemIds : [],
+    validCheckedQuantity: Number(res.validCheckedQuantity || 0),
+    validCheckedAmountCent: Number(res.validCheckedAmountCent || 0),
+    invalidCheckedCount: Number(res.invalidCheckedCount || 0),
+    invalidCheckedAmountCent: Number(res.invalidCheckedAmountCent || 0),
+    allChecked: res.allChecked === true,
+    totalQuantity: Number(res.totalQuantity || 0),
+    itemCount: Number(res.itemCount || 0)
+  }
+}
+
+const items = computed(() => cart.value.items || [])
+const invalidCount = computed(() => items.value.filter(item => !item.valid).length)
+
+const isBusy = (item) => {
+  if (!item) return false
+  const id = String(item.cartItemId)
+  return busyKey.value === 'qty:' + id || busyKey.value === 'check:' + id || busyKey.value === 'del:' + id
+}
+
+const isMaxQuantity = (item) => {
+  if (!item) return true
+  if (item.quantity >= MAX_QUANTITY) return true
+  const stock = item.stockQuantity
+  return stock !== null && stock !== undefined && item.quantity >= Number(stock)
+}
+
+const specLine = (item) => {
+  if (!item) return '默认'
+  const spec = item.specText || '默认'
+  return item.unitName ? spec + ' · ' + item.unitName : spec
+}
+
+const onImageError = (cartItemId) => {
+  imageErrors[cartItemId] = true
+}
+
+const loadCart = async () => {
+  if (!userStore.isLoggedIn) {
+    cart.value = createEmptyCart()
+    loaded.value = false
+    loading.value = false
+    loadError.value = false
+    return
+  }
+  if (!loaded.value) loading.value = true
+  loadError.value = false
+  try {
+    const res = await getCartList()
+    cart.value = normalizeCart(res)
+    loaded.value = true
+  } catch (e) {
+    // 业务提示已由 request.js 统一弹出
+    if (!loaded.value) loadError.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+const applyCartResult = (res) => {
+  cart.value = normalizeCart(res)
+  loaded.value = true
+}
+
+const toggleChecked = async (item) => {
+  if (!item || busyKey.value) return
+  const id = String(item.cartItemId)
+  busyKey.value = 'check:' + id
+  try {
+    const res = await updateCartChecked({ cartItemId: item.cartItemId, checked: item.checked ? 0 : 1 })
+    applyCartResult(res)
+  } catch (e) {
+    // 业务提示已由 request.js 统一弹出
+  } finally {
+    busyKey.value = ''
+  }
+}
+
+const toggleAll = async () => {
+  if (busyKey.value || items.value.length === 0) return
+  busyKey.value = 'all'
+  try {
+    const res = await updateCartCheckedAll({ checked: cart.value.allChecked ? 0 : 1 })
+    applyCartResult(res)
+  } catch (e) {
+    // 业务提示已由 request.js 统一弹出
+  } finally {
+    busyKey.value = ''
+  }
+}
+
+const changeQuantity = async (item, delta) => {
+  if (!item || busyKey.value) return
+  if (!item.valid) {
+    uni.showToast({ title: '商品已失效，无法修改数量', icon: 'none' })
+    return
+  }
+  const current = Number(item.quantity || 0)
+  const target = current + delta
+  if (target < 1) return
+  if (target > MAX_QUANTITY) {
+    uni.showToast({ title: '购买数量不能超过' + MAX_QUANTITY, icon: 'none' })
+    return
+  }
+  const stock = item.stockQuantity
+  if (stock !== null && stock !== undefined && target > Number(stock)) {
+    uni.showToast({ title: '不能超过当前可售库存', icon: 'none' })
+    return
+  }
+  const id = String(item.cartItemId)
+  busyKey.value = 'qty:' + id
+  try {
+    const res = await updateCartQuantity({ cartItemId: item.cartItemId, quantity: target })
+    applyCartResult(res)
+  } catch (e) {
+    // 库存不足、规格失效等业务提示已由 request.js 统一弹出
+  } finally {
+    busyKey.value = ''
+  }
+}
+
+const handleDelete = (item) => {
+  if (!item || busyKey.value) return
+  const id = String(item.cartItemId)
+  uni.showModal({
+    title: '删除商品',
+    content: '确定从购物车删除该商品吗？',
+    success: async (res) => {
+      if (!res.confirm) return
+      if (busyKey.value) return
+      busyKey.value = 'del:' + id
+      try {
+        const result = await deleteCartItem(item.cartItemId)
+        applyCartResult(result)
+        uni.showToast({ title: '已删除', icon: 'none' })
+      } catch (e) {
+        // 业务提示已由 request.js 统一弹出
+      } finally {
+        busyKey.value = ''
+      }
+    }
+  })
+}
+
+const handleCheckout = () => {
+  const selection = buildCartSelectionPayload(cart.value)
+  if (!selection || selection.cartItemIds.length === 0) {
+    uni.showToast({ title: '请先勾选有效商品', icon: 'none' })
+    return
+  }
+  // 本阶段仅保留统一选中记录结构，不生成订单、不发起支付
+  uni.showToast({ title: '已选' + selection.totalQuantity + '件，结算功能下一阶段开放', icon: 'none' })
+}
+
+const goProduct = (item) => {
+  if (!item || !item.spuId || !item.spuName || item.spuName === '商品已失效') {
+    uni.showToast({ title: '商品已失效', icon: 'none' })
+    return
+  }
+  uni.navigateTo({ url: '/pages/product/detail?id=' + item.spuId })
+}
+
+const goHome = () => {
+  uni.reLaunch({ url: '/pages/index/index' })
+}
+
+const goLogin = () => {
+  uni.navigateTo({ url: '/pages/login/index' })
+}
+
+onShow(() => {
+  loadCart()
+})
+</script>
+
+<style scoped>
+.cart-page {
+  min-height: 100vh;
+  background-color: #f5f7f5;
+  padding: 24rpx 24rpx 0;
+  box-sizing: border-box;
+}
+
+.cart-page.has-bar {
+  padding-bottom: calc(170rpx + env(safe-area-inset-bottom));
+}
+
+.login-card,
+.empty-card {
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 16rpx;
+  padding: 72rpx 32rpx;
+  margin-top: 40rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.login-card-title,
+.empty-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2d24;
+  margin-bottom: 12rpx;
+}
+
+.login-card-desc,
+.empty-desc {
+  font-size: 26rpx;
+  color: #84938a;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.primary-btn {
+  margin-top: 32rpx;
+  height: 80rpx;
+  line-height: 80rpx;
+  padding: 0 64rpx;
+  text-align: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 40rpx;
+}
+
+.primary-btn.small {
+  height: 72rpx;
+  line-height: 72rpx;
+  padding: 0 56rpx;
+  font-size: 26rpx;
+}
+
+.state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 140rpx 40rpx;
+}
+
+.state-text {
+  font-size: 26rpx;
+  color: #84938a;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.state-btn {
+  margin-top: 28rpx;
+  padding: 14rpx 48rpx;
+  font-size: 26rpx;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 36rpx;
+}
+
+.invalid-tip {
+  background-color: #fdf6ec;
+  border: 1rpx solid #f3dfc2;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  margin-bottom: 20rpx;
+}
+
+.invalid-tip-text {
+  font-size: 24rpx;
+  color: #b88230;
+  line-height: 1.5;
+}
+
+.cart-item {
+  display: flex;
+  align-items: flex-start;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 16rpx;
+  padding: 20rpx 20rpx 20rpx 12rpx;
+  margin-bottom: 20rpx;
+}
+
+.cart-item.invalid {
+  background-color: #fafbfa;
+  border-color: #e8ece9;
+}
+
+.check-wrap {
+  width: 64rpx;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: 56rpx;
+}
+
+.checkbox {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  border: 2rpx solid #c2ccc5;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.checkbox.checked {
+  border-color: #22a05a;
+  background-color: #22a05a;
+}
+
+.cart-item.invalid .checkbox.checked {
+  border-color: #b8c5bc;
+  background-color: #b8c5bc;
+}
+
+.checkbox.disabled {
+  opacity: 0.55;
+}
+
+.check-mark {
+  font-size: 24rpx;
+  color: #ffffff;
+  line-height: 1;
+}
+
+.item-cover-wrap {
+  position: relative;
+  width: 168rpx;
+  height: 168rpx;
+  flex-shrink: 0;
+  border-radius: 12rpx;
+  overflow: hidden;
+  background-color: #f1f6f2;
+}
+
+.item-cover {
+  width: 168rpx;
+  height: 168rpx;
+  display: block;
+}
+
+.item-cover.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cover-placeholder-text {
+  font-size: 22rpx;
+  color: #9aa8a0;
+}
+
+.invalid-badge {
+  position: absolute;
+  left: 8rpx;
+  top: 8rpx;
+  font-size: 20rpx;
+  color: #ffffff;
+  background-color: #b05a52;
+  padding: 4rpx 12rpx;
+  border-radius: 16rpx;
+}
+
+.item-info {
+  flex: 1;
+  min-width: 0;
+  padding-left: 16rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.item-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2d24;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.item-name.muted {
+  color: #84938a;
+}
+
+.delete-btn {
+  flex-shrink: 0;
+  margin-left: 12rpx;
+  font-size: 24rpx;
+  color: #84938a;
+  padding: 2rpx 4rpx;
+}
+
+.delete-btn.disabled {
+  color: #c2ccc5;
+}
+
+.item-spec {
+  font-size: 24rpx;
+  color: #84938a;
+  line-height: 1.5;
+  margin-top: 6rpx;
+}
+
+.invalid-reason {
+  font-size: 22rpx;
+  color: #c0392b;
+  line-height: 1.5;
+  margin-top: 6rpx;
+}
+
+.item-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12rpx;
+}
+
+.price-wrap {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.item-price {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #e4562d;
+  line-height: 1.2;
+}
+
+.item-price.muted {
+  color: #9aa8a0;
+}
+
+.item-unit {
+  font-size: 22rpx;
+  color: #84938a;
+  margin-left: 4rpx;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.step-btn {
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 48rpx;
+  text-align: center;
+  font-size: 30rpx;
+  color: #1f2d24;
+  background-color: #f5f7f5;
+  border: 1rpx solid #e6efe8;
+  border-radius: 10rpx;
+}
+
+.step-btn.disabled {
+  color: #c2ccc5;
+}
+
+.step-value {
+  min-width: 64rpx;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1f2d24;
+}
+
+.invalid-qty {
+  font-size: 24rpx;
+  color: #9aa8a0;
+}
+
+.subtotal-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  margin-top: 10rpx;
+}
+
+.subtotal-label {
+  font-size: 22rpx;
+  color: #84938a;
+  margin-right: 8rpx;
+}
+
+.subtotal-value {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #e4562d;
+}
+
+.subtotal-value.muted {
+  color: #9aa8a0;
+}
+
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ffffff;
+  border-top: 1rpx solid #e6efe8;
+  padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.all-check {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.all-check-text {
+  font-size: 26rpx;
+  color: #2f3d34;
+  margin-left: 10rpx;
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0 16rpx;
+}
+
+.summary-main {
+  display: flex;
+  align-items: baseline;
+}
+
+.summary-label {
+  font-size: 24rpx;
+  color: #5c6b62;
+}
+
+.summary-amount {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #e4562d;
+  line-height: 1.2;
+}
+
+.summary-sub {
+  font-size: 20rpx;
+  color: #84938a;
+  margin-top: 2rpx;
+}
+
+.summary-invalid {
+  font-size: 20rpx;
+  color: #b88230;
+  margin-top: 2rpx;
+}
+
+.checkout-btn {
+  flex-shrink: 0;
+  height: 76rpx;
+  line-height: 76rpx;
+  padding: 0 40rpx;
+  text-align: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 38rpx;
+}
+
+.checkout-btn.disabled {
+  background-color: #b8cfc0;
+}
+
+.safe-bottom {
+  height: calc(24rpx + env(safe-area-inset-bottom));
+}
+</style>

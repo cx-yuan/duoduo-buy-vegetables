@@ -36,7 +36,7 @@ import type { UploadFileResult } from '@/types/api/common'
 const { proxy } = getCurrentInstance()
 
 const quillEditorRef = ref()
-const uploadUrl = ref(import.meta.env.VITE_APP_BASE_API + "/common/upload") // 上传的图片服务器地址
+const uploadUrl = ref(import.meta.env.VITE_APP_BASE_API + "/common/uploadImage") // 商城图片上传地址（服务端校验图片类型与真实内容）
 const headers = ref({
   Authorization: "Bearer " + getToken()
 })

@@ -96,6 +96,8 @@
           </view>
         </view>
         <text class="stock-text">库存：{{ stockText }}</text>
+        <text class="selection-summary">{{ selectionSummary }}</text>
+        <text class="selection-total-inline" v-if="canBuy">预估 {{ totalText }}（下单功能下一阶段开放）</text>
       </view>
 
       <!-- 商品详细介绍与详情图片 -->
@@ -138,13 +140,24 @@
         <view class="empty-text" v-else>暂无评价</view>
       </view>
 
-      <!-- 当前选择结果（本阶段不提供购买按钮，下单功能下一阶段开放） -->
-      <view class="selection-bar">
-        <view class="selection-main">
-          <text class="selection-text">{{ selectionSummary }}</text>
-          <text class="selection-note">下单功能将在下一阶段开放，当前仅展示商品与规格信息</text>
+      <!-- 底部操作区：收藏 / 购物车 / 加入购物车（本阶段不提供下单与支付） -->
+      <view class="action-bar">
+        <view class="action-item" @click="toggleFavorite">
+          <text class="action-star" :class="{ active: favoriteChecked }">{{ favoriteChecked ? '★' : '☆' }}</text>
+          <text class="action-label">{{ favoriteChecked ? '已收藏' : '收藏' }}</text>
         </view>
-        <text class="selection-total" v-if="canBuy">预估 {{ totalText }}</text>
+        <view class="action-item" @click="goCart">
+          <view class="cart-icon">
+            <view class="cart-basket"></view>
+            <view class="cart-wheel left"></view>
+            <view class="cart-wheel right"></view>
+          </view>
+          <text class="action-label">购物车</text>
+          <text class="cart-badge" v-if="cartCount > 0">{{ cartCount > 99 ? '99+' : cartCount }}</text>
+        </view>
+        <view class="add-cart-btn" :class="{ disabled: !canBuy || addingCart }" @click="handleAddToCart">
+          {{ addCartText }}
+        </view>
       </view>
 
       <view class="safe-bottom"></view>
@@ -154,8 +167,10 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getMallProductDetail } from '@/api/mall'
+import { getFavoriteStatus, addFavorite, cancelFavorite } from '@/api/favorite'
+import { addToCart, getCartCount } from '@/api/cart'
 import { resolveResourceUrl, formatPrice, formatPriceRange, storageTypeText, normalizeRichTextImages } from '@/utils/mall'
 import { findMatchedSku, getValueState, buildSkuSelectionPayload } from '@/utils/sku'
 
@@ -169,6 +184,10 @@ const quantity = ref(1)
 const currentImageIndex = ref(0)
 const imageErrors = reactive({})
 const detailImageErrors = reactive({})
+const favoriteChecked = ref(false)
+const favoriteLoading = ref(false)
+const cartCount = ref(0)
+const addingCart = ref(false)
 
 const specs = computed(() => (detail.value && detail.value.specs) || [])
 const skus = computed(() => (detail.value && detail.value.skus) || [])
@@ -282,6 +301,16 @@ const selectionSummary = computed(() => {
 })
 
 /** 统一 SKU 选择结果结构，供下一阶段购物车/下单复用（本阶段不产生任何下单行为） */
+const addCartText = computed(() => {
+  if (addingCart.value) return '加入中...'
+  if (canBuy.value) return '加入购物车'
+  if (skuState.value === 'needSelect') return '请选择规格'
+  if (skuState.value === 'disabled') return '规格已停用'
+  if (skuState.value === 'uninit') return '库存未初始化'
+  if (skuState.value === 'soldout') return '已售罄'
+  return '暂不可购买'
+})
+
 const selectionPayload = computed(() => buildSkuSelectionPayload(detail.value, canBuy.value ? matchedSku.value : null, quantity.value))
 
 watch(() => (matchedSku.value ? matchedSku.value.id : null), () => {
@@ -388,9 +417,75 @@ const loadDetail = async () => {
   }
 }
 
+const loadFavoriteStatus = async () => {
+  if (!productId.value) return
+  try {
+    const res = await getFavoriteStatus(productId.value)
+    favoriteChecked.value = res === true
+  } catch (e) {
+    // 请求异常已由 request.js 统一提示
+  }
+}
+
+const loadCartCount = async () => {
+  try {
+    const res = await getCartCount()
+    cartCount.value = res && res.totalQuantity ? Number(res.totalQuantity) : 0
+  } catch (e) {
+    // 购物车数量获取失败不阻塞详情展示
+  }
+}
+
+const toggleFavorite = async () => {
+  if (favoriteLoading.value || !productId.value) return
+  favoriteLoading.value = true
+  try {
+    if (favoriteChecked.value) {
+      await cancelFavorite(productId.value)
+      favoriteChecked.value = false
+      uni.showToast({ title: '已取消收藏', icon: 'none' })
+    } else {
+      await addFavorite(productId.value)
+      favoriteChecked.value = true
+      uni.showToast({ title: '已收藏', icon: 'none' })
+    }
+  } catch (e) {
+    // 业务提示已由 request.js 弹出
+  } finally {
+    favoriteLoading.value = false
+  }
+}
+
+const handleAddToCart = async () => {
+  if (addingCart.value) return
+  if (!canBuy.value || !matchedSku.value) {
+    uni.showToast({ title: addCartText.value, icon: 'none' })
+    return
+  }
+  addingCart.value = true
+  try {
+    const res = await addToCart({ skuId: matchedSku.value.id, quantity: quantity.value })
+    cartCount.value = res && res.totalQuantity ? Number(res.totalQuantity) : cartCount.value
+    uni.showToast({ title: '已加入购物车', icon: 'none' })
+  } catch (e) {
+    // 库存不足、规格失效等业务提示已由 request.js 弹出
+  } finally {
+    addingCart.value = false
+  }
+}
+
+const goCart = () => {
+  uni.navigateTo({ url: '/pages/cart/index' })
+}
+
 onLoad((options) => {
   productId.value = options && options.id ? options.id : ''
   loadDetail()
+})
+
+onShow(() => {
+  loadFavoriteStatus()
+  loadCartCount()
 })
 
 // 保留统一的 SKU 选择结果结构（含 spuId / skuId / 规格 / 数量 / 单价与预估总价），供下一阶段购物车与下单复用
@@ -401,7 +496,7 @@ defineExpose({ selectionPayload })
 .detail-page {
   min-height: 100vh;
   background-color: #f5f7f5;
-  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(160rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
@@ -785,48 +880,137 @@ defineExpose({ selectionPayload })
   margin-top: 8rpx;
 }
 
-.selection-bar {
+.selection-summary {
+  display: block;
+  font-size: 24rpx;
+  color: #5c6b62;
+  margin-top: 10rpx;
+}
+
+.selection-total-inline {
+  display: block;
+  font-size: 24rpx;
+  color: #e4562d;
+  font-weight: 600;
+  margin-top: 6rpx;
+}
+
+.action-bar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   background-color: #ffffff;
   border-top: 1rpx solid #e6efe8;
-  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
-  justify-content: space-between;
   box-sizing: border-box;
 }
 
-.selection-main {
-  flex: 1;
-  min-width: 0;
+.action-item {
+  position: relative;
+  width: 116rpx;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
-.selection-text {
-  font-size: 26rpx;
-  color: #1f2d24;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.selection-note {
-  font-size: 20rpx;
+.action-star {
+  font-size: 40rpx;
+  line-height: 44rpx;
   color: #9aa8a0;
+}
+
+.action-star.active {
+  color: #e6a23c;
+}
+
+.cart-icon {
+  position: relative;
+  width: 44rpx;
+  height: 44rpx;
+}
+
+.cart-basket {
+  position: absolute;
+  left: 6rpx;
+  top: 10rpx;
+  width: 32rpx;
+  height: 22rpx;
+  border: 3rpx solid #1f2d24;
+  border-top: none;
+  border-radius: 0 0 8rpx 8rpx;
+  box-sizing: border-box;
+}
+
+.cart-basket::before {
+  content: '';
+  position: absolute;
+  left: -10rpx;
+  top: -10rpx;
+  width: 16rpx;
+  height: 3rpx;
+  background-color: #1f2d24;
+}
+
+.cart-wheel {
+  position: absolute;
+  bottom: 2rpx;
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background-color: #1f2d24;
+}
+
+.cart-wheel.left {
+  left: 12rpx;
+}
+
+.cart-wheel.right {
+  right: 8rpx;
+}
+
+.action-label {
+  font-size: 20rpx;
+  color: #5c6b62;
   margin-top: 4rpx;
 }
 
-.selection-total {
-  flex-shrink: 0;
+.cart-badge {
+  position: absolute;
+  top: -4rpx;
+  right: 14rpx;
+  min-width: 30rpx;
+  height: 30rpx;
+  line-height: 30rpx;
+  padding: 0 8rpx;
+  text-align: center;
+  font-size: 18rpx;
+  color: #ffffff;
+  background-color: #e4562d;
+  border-radius: 15rpx;
+  box-sizing: border-box;
+}
+
+.add-cart-btn {
+  flex: 1;
+  min-width: 0;
+  height: 80rpx;
+  line-height: 80rpx;
   margin-left: 16rpx;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #e4562d;
+  text-align: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 40rpx;
+}
+
+.add-cart-btn.disabled {
+  color: #ffffff;
+  background-color: #b8cfc0;
 }
 
 .safe-bottom {

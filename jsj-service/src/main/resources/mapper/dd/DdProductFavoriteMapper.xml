@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdProductFavoriteMapper">
+
+    <!-- 按用户与商品查询收藏记录（包含已逻辑删除记录；user_id + spu_id 唯一索引保证最多一条） -->
+    <select id="selectByUserAndSpu" resultType="com.ddmc.service.model.DdProductFavorite">
+        SELECT *
+        FROM dd_product_favorite
+        WHERE user_id = #{userId}
+          AND spu_id = #{spuId}
+        LIMIT 1
+    </select>
+
+    <!-- 恢复已逻辑删除的收藏记录（保留原记录ID与创建时间） -->
+    <update id="restoreFavorite">
+        UPDATE dd_product_favorite
+        SET is_delete = 0,
+            update_by = #{userId},
+            update_time = #{now}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 我的收藏分页：保留失效商品记录，商品价格/单位/售罄按启用SKU实时计算 -->
+    <select id="selectFavoritePage" resultType="com.ddmc.service.dto.favorite.FavoriteListVo">
+        SELECT f.spu_id,
+               f.create_time AS favorite_time,
+               s.spu_name,
+               s.subtitle,
+               (SELECT i.image_url
+                FROM dd_product_image i
+                WHERE i.spu_id = f.spu_id
+                  AND i.sku_id IS NULL
+                  AND i.image_type = 1
+                  AND i.is_delete = 0
+                ORDER BY i.sort_order ASC, i.id ASC
+                LIMIT 1) AS cover_image,
+               (SELECT MIN(k.sale_price_cent)
+                FROM dd_product_sku k
+                WHERE k.spu_id = f.spu_id
+                  AND k.is_delete = 0
+                  AND k.status = 1) AS price_min_cent,
+               (SELECT MAX(k.sale_price_cent)
+                FROM dd_product_sku k
+                WHERE k.spu_id = f.spu_id
+                  AND k.is_delete = 0
+                  AND k.status = 1) AS price_max_cent,
+               (SELECT CASE WHEN COUNT(DISTINCT k.unit_name) = 1 THEN MIN(k.unit_name) ELSE NULL END
+                FROM dd_product_sku k
+                WHERE k.spu_id = f.spu_id
+                  AND k.is_delete = 0
+                  AND k.status = 1) AS unit_name,
+               CASE
+                   WHEN EXISTS (SELECT 1
+                                FROM dd_product_sku k
+                                JOIN dd_product_stock st ON st.sku_id = k.id AND st.is_delete = 0
+                                WHERE k.spu_id = f.spu_id
+                                  AND k.is_delete = 0
+                                  AND k.status = 1
+                                  AND st.stock_quantity &gt; 0)
+                       THEN 0
+                   ELSE 1
+               END AS sold_out
+        FROM dd_product_favorite f
+        LEFT JOIN dd_product_spu s ON s.id = f.spu_id
+        WHERE f.user_id = #{userId}
+          AND f.is_delete = 0
+        ORDER BY f.create_time DESC, f.id DESC
+    </select>
+
+</mapper>

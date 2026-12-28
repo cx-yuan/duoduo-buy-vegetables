@@ -53,6 +53,7 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
     private static final int MAX_IMAGE_URL_LENGTH = 512;
     private static final int MAX_SORT_ORDER = 999999;
     private static final int MAX_KEYWORD_LENGTH = 64;
+    private static final int MAX_CATEGORY_OPTION_COUNT = 200;
 
     @Resource
     private DdBannerMapper ddBannerMapper;
@@ -252,14 +253,32 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
         if (kw.length() > MAX_KEYWORD_LENGTH) {
             kw = kw.substring(0, MAX_KEYWORD_LENGTH);
         }
-        List<BannerTargetOptionVo> list = ddBannerMapper.selectProductTargetOptions(kw.isEmpty() ? null : kw);
+        // 与商城商品可见性统一：有效分类集合 + 未删除 + 已上架 + 存在启用SKU
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
+        if (validCategories.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<BannerTargetOptionVo> list = ddBannerMapper.selectProductTargetOptions(
+                kw.isEmpty() ? null : kw, new ArrayList<>(validCategories.keySet()));
         return list == null ? new ArrayList<>() : list;
     }
 
     @Override
     public List<BannerTargetOptionVo> selectCategoryTargetOptions() {
-        List<BannerTargetOptionVo> list = ddBannerMapper.selectCategoryTargetOptions();
-        return list == null ? new ArrayList<>() : list;
+        // 与商城分类可见性统一：仅启用且所有上级分类均启用的分类
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
+        List<BannerTargetOptionVo> list = new ArrayList<>();
+        for (DdProductCategory category : validCategories.values()) {
+            if (list.size() >= MAX_CATEGORY_OPTION_COUNT) {
+                break;
+            }
+            BannerTargetOptionVo option = new BannerTargetOptionVo();
+            option.setId(category.getId());
+            option.setName(category.getCategoryName());
+            option.setCode(category.getCategoryCode());
+            list.add(option);
+        }
+        return list;
     }
 
     // ==================== 私有校验 ====================

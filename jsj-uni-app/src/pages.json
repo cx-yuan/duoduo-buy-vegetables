@@ -9,7 +9,9 @@
     { "path": "pages/notice/detail", "style": { "navigationBarTitleText": "公告详情" } },
     { "path": "pages/leader-apply/index", "style": { "navigationBarTitleText": "团长入驻" } },
     { "path": "pages/leader-apply/form", "style": { "navigationBarTitleText": "申请成为团长" } },
-    { "path": "pages/leader-apply/detail", "style": { "navigationBarTitleText": "申请详情" } }
+    { "path": "pages/leader-apply/detail", "style": { "navigationBarTitleText": "申请详情" } },
+    { "path": "pages/favorite/index", "style": { "navigationBarTitleText": "我的收藏", "enablePullDownRefresh": true } },
+    { "path": "pages/cart/index", "style": { "navigationBarTitleText": "购物车" } }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

@@ -88,5 +88,7 @@ function handleUnauthorized() {
 
 export const get = (url, data, options = {}) => request({ url, method: 'GET', data, ...options })
 export const post = (url, data, options = {}) => request({ url, method: 'POST', data, ...options })
+export const put = (url, data, options = {}) => request({ url, method: 'PUT', data, ...options })
+export const del = (url, data, options = {}) => request({ url, method: 'DELETE', data, ...options })
 
 export default request

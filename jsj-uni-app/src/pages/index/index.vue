@@ -28,6 +28,25 @@
         <text class="pickup-switch">{{ pickup ? '切换' : '选择' }}</text>
       </view>
 
+      <!-- 我的收藏与购物车入口 -->
+      <view class="quick-entry-row">
+        <view class="quick-entry" @click="goFavorite">
+          <view class="quick-entry-main">
+            <text class="quick-entry-title">我的收藏</text>
+            <text class="quick-entry-desc">收藏的好物</text>
+          </view>
+          <text class="quick-entry-arrow">›</text>
+        </view>
+        <view class="quick-entry" @click="goCart">
+          <view class="quick-entry-main">
+            <text class="quick-entry-title">购物车</text>
+            <text class="quick-entry-desc">{{ cartCount > 0 ? '共 ' + cartCount + ' 件商品' : '还没有商品' }}</text>
+          </view>
+          <text class="quick-badge" v-if="cartCount > 0">{{ cartCount > 99 ? '99+' : cartCount }}</text>
+          <text class="quick-entry-arrow" v-else>›</text>
+        </view>
+      </view>
+
       <!-- 2. 商品搜索框 -->
       <view class="search-bar">
         <input
@@ -192,10 +211,12 @@ import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
 import { getCurrentPickupPoint } from '@/api/pickup'
 import { getMallHome } from '@/api/mall'
+import { getCartCount } from '@/api/cart'
 import { resolveResourceUrl, formatPriceRange, formatTime } from '@/utils/mall'
 
 const userStore = useUserStore()
 const pickup = ref(null)
+const cartCount = ref(0)
 const keyword = ref('')
 const loading = ref(false)
 const loaded = ref(false)
@@ -223,17 +244,31 @@ const loadPickup = async () => {
   }
 }
 
+const loadCartCount = async () => {
+  if (!userStore.isLoggedIn) {
+    cartCount.value = 0
+    return
+  }
+  try {
+    const res = await getCartCount()
+    cartCount.value = res && res.totalQuantity ? Number(res.totalQuantity) : 0
+  } catch (e) {
+    // 购物车数量获取失败不阻塞首页展示
+  }
+}
+
 const loadAll = async (showLoading = false) => {
   if (!userStore.isLoggedIn) {
     home.value = { banners: [], notices: [], categories: [], recommendProducts: [] }
     pickup.value = null
+    cartCount.value = 0
     loaded.value = false
     return
   }
   if (showLoading) loading.value = true
   loadError.value = false
   try {
-    const [homeRes] = await Promise.all([getMallHome(), loadPickup()])
+    const [homeRes] = await Promise.all([getMallHome(), loadPickup(), loadCartCount()])
     home.value = homeRes || { banners: [], notices: [], categories: [], recommendProducts: [] }
     loaded.value = true
   } catch (e) {
@@ -284,6 +319,14 @@ const goProduct = (product) => {
 
 const goPickup = () => {
   uni.navigateTo({ url: '/pages/pickup/index' })
+}
+
+const goFavorite = () => {
+  uni.navigateTo({ url: '/pages/favorite/index' })
+}
+
+const goCart = () => {
+  uni.navigateTo({ url: '/pages/cart/index' })
 }
 
 const goLeaderApply = () => {
@@ -452,6 +495,69 @@ onPullDownRefresh(async () => {
   background-color: #22a05a;
   padding: 12rpx 28rpx;
   border-radius: 32rpx;
+}
+
+.quick-entry-row {
+  display: flex;
+  gap: 18rpx;
+  margin-bottom: 20rpx;
+}
+
+.quick-entry {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 16rpx;
+  padding: 22rpx 20rpx;
+}
+
+.quick-entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.quick-entry-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2d24;
+  margin-bottom: 6rpx;
+}
+
+.quick-entry-desc {
+  font-size: 22rpx;
+  color: #84938a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-entry-arrow {
+  flex-shrink: 0;
+  margin-left: 10rpx;
+  font-size: 34rpx;
+  color: #b8c5bc;
+  line-height: 1;
+}
+
+.quick-badge {
+  flex-shrink: 0;
+  margin-left: 10rpx;
+  min-width: 36rpx;
+  height: 36rpx;
+  line-height: 36rpx;
+  padding: 0 10rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #ffffff;
+  background-color: #e4562d;
+  border-radius: 18rpx;
+  box-sizing: border-box;
 }
 
 .search-bar {
