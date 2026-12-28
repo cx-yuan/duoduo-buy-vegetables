@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdOrderItemMapper">
+
+    <!-- 统计SKU在待支付未支付订单中占用的可返还库存数量 -->
+    <select id="sumPendingUnpaidQuantityBySkuId" resultType="java.lang.Long">
+        SELECT COALESCE(SUM(oi.quantity), 0)
+        FROM dd_order_item oi
+        JOIN dd_order o ON o.id = oi.order_id
+                       AND o.is_delete = 0
+                       AND o.order_status = 0
+                       AND o.pay_status = 0
+        WHERE oi.sku_id = #{skuId}
+          AND oi.is_delete = 0
+    </select>
+
+</mapper>

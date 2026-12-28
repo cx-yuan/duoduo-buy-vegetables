@@ -171,7 +171,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getMallProductDetail } from '@/api/mall'
 import { getFavoriteStatus, addFavorite, cancelFavorite } from '@/api/favorite'
 import { addToCart, getCartCount } from '@/api/cart'
-import { resolveResourceUrl, formatPrice, formatPriceRange, multiplyCent, comparePriceCent, storageTypeText, normalizeRichTextImages } from '@/utils/mall'
+import { resolveResourceUrl, formatPrice, formatPriceRange, multiplyCent, comparePriceCent, isPriceCentValid, storageTypeText, normalizeRichTextImages } from '@/utils/mall'
 import { findMatchedSku, getValueState, buildSkuSelectionPayload } from '@/utils/sku'
 
 const productId = ref('')
@@ -199,7 +199,8 @@ const detailContent = computed(() => normalizeRichTextImages((detail.value && de
 
 const matchedSku = computed(() => findMatchedSku(skus.value, specs.value, selectedValues))
 const allSpecsSelected = computed(() => specs.value.length === 0 || specs.value.every(spec => !!selectedValues[spec.id]))
-const canBuy = computed(() => !!matchedSku.value && matchedSku.value.status === 1 && matchedSku.value.available === true)
+const canBuy = computed(() => !!matchedSku.value && matchedSku.value.status === 1
+  && matchedSku.value.available === true && isPriceCentValid(matchedSku.value.salePriceCent))
 const maxQuantity = computed(() => {
   if (!canBuy.value) return 0
   return Math.min(Number(matchedSku.value.stockQuantity || 0), MAX_CART_QUANTITY)
@@ -210,6 +211,7 @@ const skuState = computed(() => {
   const sku = matchedSku.value
   if (!sku) return 'none'
   if (sku.status !== 1) return 'disabled'
+  if (!isPriceCentValid(sku.salePriceCent)) return 'priceAbnormal'
   if (!sku.stockInitialized) return 'uninit'
   if (Number(sku.stockQuantity || 0) <= 0) return 'soldout'
   return 'ok'
@@ -230,6 +232,8 @@ const skuStatusText = computed(() => {
       return specs.value.length > 0 ? '该规格组合不存在' : '商品暂不可购买'
     case 'disabled':
       return '该规格组合已停用'
+    case 'priceAbnormal':
+      return '商品价格异常，暂不可购买'
     case 'uninit':
       return '库存未初始化，暂不可购买'
     case 'soldout':
@@ -245,7 +249,10 @@ const skuStatusText = computed(() => {
 const showSoldOutTag = computed(() => skuState.value === 'soldout' || skuState.value === 'uninit')
 
 const priceText = computed(() => {
-  if (matchedSku.value) return formatPrice(matchedSku.value.salePriceCent)
+  if (matchedSku.value) {
+    if (!isPriceCentValid(matchedSku.value.salePriceCent)) return '¥--'
+    return formatPrice(matchedSku.value.salePriceCent)
+  }
   if (!detail.value) return '¥--'
   return formatPriceRange(detail.value.priceMinCent, detail.value.priceMaxCent)
 })
@@ -253,6 +260,7 @@ const priceText = computed(() => {
 const marketPriceText = computed(() => {
   const sku = matchedSku.value
   if (!sku || sku.marketPriceCent === null || sku.marketPriceCent === undefined) return ''
+  if (!isPriceCentValid(sku.salePriceCent)) return ''
   if (sku.salePriceCent !== null && sku.salePriceCent !== undefined
       && comparePriceCent(sku.marketPriceCent, sku.salePriceCent) <= 0) return ''
   return '参考价 ' + formatPrice(sku.marketPriceCent)
@@ -311,6 +319,7 @@ const addCartText = computed(() => {
   if (canBuy.value) return '加入购物车'
   if (skuState.value === 'needSelect') return '请选择规格'
   if (skuState.value === 'disabled') return '规格已停用'
+  if (skuState.value === 'priceAbnormal') return '价格异常'
   if (skuState.value === 'uninit') return '库存未初始化'
   if (skuState.value === 'soldout') return '已售罄'
   return '暂不可购买'

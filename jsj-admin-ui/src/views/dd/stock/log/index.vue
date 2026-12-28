@@ -101,12 +101,17 @@
           <span>{{ scope.row.remark || '—' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作人" width="100" show-overflow-tooltip>
+      <el-table-column label="操作人" width="160" show-overflow-tooltip>
         <template #default="scope">
+          <el-tag
+            size="small"
+            :type="scope.row.operatorType === 2 ? 'success' : 'info'"
+            class="operator-type-tag"
+          >{{ scope.row.operatorType === 2 ? '消费者' : '后台' }}</el-tag>
           <span>{{ scope.row.operatorName || scope.row.createBy || '—' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="关联订单" width="140" show-overflow-tooltip>
+      <el-table-column label="关联订单" width="150" show-overflow-tooltip>
         <template #default="scope">
           <span>{{ scope.row.orderNo || scope.row.orderId || '—' }}</span>
         </template>
@@ -260,6 +265,10 @@ getList()
 
 .dd-stock-log-page .sku-filter-tag {
   margin-bottom: 4px;
+}
+
+.dd-stock-log-page .operator-type-tag {
+  margin-right: 4px;
 }
 
 .dd-stock-log-page .qty-plus {

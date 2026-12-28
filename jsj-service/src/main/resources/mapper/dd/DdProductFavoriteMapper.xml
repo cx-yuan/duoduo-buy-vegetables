@@ -38,12 +38,16 @@
                 FROM dd_product_sku k
                 WHERE k.spu_id = f.spu_id
                   AND k.is_delete = 0
-                  AND k.status = 1) AS price_min_cent,
+                  AND k.status = 1
+                  AND k.sale_price_cent >= 0
+                  AND k.sale_price_cent &lt;= 99999999) AS price_min_cent,
                (SELECT MAX(k.sale_price_cent)
                 FROM dd_product_sku k
                 WHERE k.spu_id = f.spu_id
                   AND k.is_delete = 0
-                  AND k.status = 1) AS price_max_cent,
+                  AND k.status = 1
+                  AND k.sale_price_cent >= 0
+                  AND k.sale_price_cent &lt;= 99999999) AS price_max_cent,
                (SELECT CASE WHEN COUNT(DISTINCT k.unit_name) = 1 THEN MIN(k.unit_name) ELSE NULL END
                 FROM dd_product_sku k
                 WHERE k.spu_id = f.spu_id

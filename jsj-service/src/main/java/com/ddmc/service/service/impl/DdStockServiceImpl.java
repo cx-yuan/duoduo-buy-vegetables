@@ -11,6 +11,7 @@ import com.ddmc.service.dto.stock.StockListVo;
 import com.ddmc.service.dto.stock.StockLogListVo;
 import com.ddmc.service.dto.stock.StockLogQuery;
 import com.ddmc.service.dto.stock.StockWarningCommand;
+import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdProductSkuMapper;
 import com.ddmc.service.mapper.DdProductSpuMapper;
 import com.ddmc.service.mapper.DdProductStockLogMapper;
@@ -27,6 +28,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -92,6 +94,8 @@ public class DdStockServiceImpl implements IDdStockService {
     private DdProductStockMapper ddProductStockMapper;
     @Resource
     private DdProductStockLogMapper ddProductStockLogMapper;
+    @Resource
+    private DdOrderItemMapper ddOrderItemMapper;
 
     // ==================== 查询 ====================
 
@@ -118,7 +122,7 @@ public class DdStockServiceImpl implements IDdStockService {
     // ==================== 库存初始化 ====================
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public StockChangeResultVo initStock(StockInitCommand command) {
         if (command == null) {
             throw new BusinessException("库存初始化参数不能为空");
@@ -144,6 +148,11 @@ public class DdStockServiceImpl implements IDdStockService {
         if (existingStock != null) {
             throw new BusinessException("该SKU已初始化库存，请勿重复初始化");
         }
+        long pendingReturn = pendingUnpaidQuantity(skuId);
+        if ((long) stockQuantity + pendingReturn > MAX_QUANTITY) {
+            throw new BusinessException("初始库存数量与待支付订单可返还数量合计不能超过" + MAX_QUANTITY
+                    + "（待支付订单占用返还容量" + pendingReturn + "）");
+        }
 
         Long operatorId = command.getOperatorId();
         DdProductStock stock = new DdProductStock();
@@ -164,14 +173,14 @@ public class DdStockServiceImpl implements IDdStockService {
         }
 
         writeLog(skuId, null, CHANGE_TYPE_INIT, stockQuantity, 0, stockQuantity,
-                StringUtils.hasText(remark) ? remark : "库存初始化", operatorId);
+                StringUtils.hasText(remark) ? remark : "库存初始化", operatorId, OPERATOR_TYPE_ADMIN);
         return buildResult(skuId, 0, stockQuantity, stockQuantity, warningQuantity, true);
     }
 
     // ==================== 商品入库 ====================
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public StockChangeResultVo inbound(StockInboundCommand command) {
         if (command == null) {
             throw new BusinessException("入库参数不能为空");
@@ -196,21 +205,25 @@ public class DdStockServiceImpl implements IDdStockService {
         }
         int before = safeInt(stock.getStockQuantity());
         long afterLong = (long) before + quantity;
-        if (afterLong > MAX_QUANTITY) {
-            throw new BusinessException("入库后库存数量超出上限（" + MAX_QUANTITY + "）");
+        long pendingReturn = pendingUnpaidQuantity(skuId);
+        // 待支付订单可能取消并返还库存，入库时必须为其保留返还容量，避免后续取消订单因超过上限失败
+        if (afterLong + pendingReturn > MAX_QUANTITY) {
+            throw new BusinessException("入库后库存与待支付订单可返还数量合计不能超过" + MAX_QUANTITY
+                    + "（待支付订单占用返还容量" + pendingReturn + "）");
         }
         int after = (int) afterLong;
         int warning = safeInt(stock.getWarningQuantity());
 
         updateStockQuantity(stock.getId(), after, command.getOperatorId());
-        writeLog(skuId, null, CHANGE_TYPE_INBOUND, quantity, before, after, remark, command.getOperatorId());
+        writeLog(skuId, null, CHANGE_TYPE_INBOUND, quantity, before, after, remark,
+                command.getOperatorId(), OPERATOR_TYPE_ADMIN);
         return buildResult(skuId, before, quantity, after, warning, true);
     }
 
     // ==================== 盘点调整 ====================
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public StockChangeResultVo adjust(StockAdjustCommand command) {
         if (command == null) {
             throw new BusinessException("盘点调整参数不能为空");
@@ -235,6 +248,12 @@ public class DdStockServiceImpl implements IDdStockService {
         }
         int before = safeInt(stock.getStockQuantity());
         int warning = safeInt(stock.getWarningQuantity());
+        long pendingReturn = pendingUnpaidQuantity(skuId);
+        // 盘点后的库存必须为待支付订单保留可返还容量，禁止截断返还数量
+        if ((long) actualQuantity + pendingReturn > MAX_QUANTITY) {
+            throw new BusinessException("盘点后库存与待支付订单可返还数量合计不能超过" + MAX_QUANTITY
+                    + "（待支付订单占用返还容量" + pendingReturn + "）");
+        }
         int changeQuantity = actualQuantity - before;
         if (changeQuantity == 0) {
             // 库存没有实际变化时不生成虚假变动流水
@@ -242,7 +261,8 @@ public class DdStockServiceImpl implements IDdStockService {
         }
 
         updateStockQuantity(stock.getId(), actualQuantity, command.getOperatorId());
-        writeLog(skuId, null, CHANGE_TYPE_ADJUST, changeQuantity, before, actualQuantity, remark, command.getOperatorId());
+        writeLog(skuId, null, CHANGE_TYPE_ADJUST, changeQuantity, before, actualQuantity, remark,
+                command.getOperatorId(), OPERATOR_TYPE_ADMIN);
         return buildResult(skuId, before, changeQuantity, actualQuantity, warning, true);
     }
 
@@ -286,6 +306,18 @@ public class DdStockServiceImpl implements IDdStockService {
     @Transactional(rollbackFor = Exception.class)
     public StockChangeResultVo applyStockChange(Long skuId, Integer changeType, Integer changeQuantity,
                                                 Long orderId, String remark, Long operatorId) {
+        // 兼容旧调用：订单相关变动（4下单扣减/5取消返还/6退款返还）默认按消费者身份记录操作人
+        Integer defaultType = changeType != null
+                && (changeType == CHANGE_TYPE_ORDER_DEDUCT || changeType == CHANGE_TYPE_CANCEL_RETURN
+                || changeType == CHANGE_TYPE_REFUND_RETURN)
+                ? OPERATOR_TYPE_CONSUMER : OPERATOR_TYPE_ADMIN;
+        return applyStockChange(skuId, changeType, changeQuantity, orderId, remark, operatorId, defaultType);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public StockChangeResultVo applyStockChange(Long skuId, Integer changeType, Integer changeQuantity,
+                                                Long orderId, String remark, Long operatorId, Integer operatorType) {
         if (skuId == null) {
             throw new BusinessException("SKU不能为空");
         }
@@ -297,6 +329,9 @@ public class DdStockServiceImpl implements IDdStockService {
         }
         if (Math.abs((long) changeQuantity) > MAX_QUANTITY) {
             throw new BusinessException("库存变动数量超出上限");
+        }
+        if (operatorType == null || (operatorType != OPERATOR_TYPE_ADMIN && operatorType != OPERATOR_TYPE_CONSUMER)) {
+            throw new BusinessException("库存流水操作人类型不合法");
         }
         String finalRemark = StringUtils.hasText(remark) ? remark.trim() : "库存变动";
         if (finalRemark.length() > MAX_REMARK_LENGTH) {
@@ -320,7 +355,7 @@ public class DdStockServiceImpl implements IDdStockService {
         int after = (int) afterLong;
 
         updateStockQuantity(stock.getId(), after, operatorId);
-        writeLog(skuId, orderId, changeType, changeQuantity, before, after, finalRemark, operatorId);
+        writeLog(skuId, orderId, changeType, changeQuantity, before, after, finalRemark, operatorId, operatorType);
         return buildResult(skuId, before, changeQuantity, after, warning, true);
     }
 
@@ -360,7 +395,8 @@ public class DdStockServiceImpl implements IDdStockService {
     }
 
     private void writeLog(Long skuId, Long orderId, int changeType, int changeQuantity,
-                          int beforeQuantity, int afterQuantity, String remark, Long operatorId) {
+                          int beforeQuantity, int afterQuantity, String remark, Long operatorId,
+                          Integer operatorType) {
         DdProductStockLog stockLog = new DdProductStockLog();
         stockLog.setSkuId(skuId);
         stockLog.setOrderId(orderId);
@@ -369,6 +405,7 @@ public class DdStockServiceImpl implements IDdStockService {
         stockLog.setBeforeQuantity(beforeQuantity);
         stockLog.setAfterQuantity(afterQuantity);
         stockLog.setRemark(remark);
+        stockLog.setOperatorType(operatorType == null ? OPERATOR_TYPE_ADMIN : operatorType);
         stockLog.setIsDelete(0);
         stockLog.setCreateBy(operatorId);
         stockLog.setUpdateBy(operatorId);
@@ -376,6 +413,17 @@ public class DdStockServiceImpl implements IDdStockService {
             // 写流水失败必须抛出异常，保证库存变动整体回滚
             throw new BusinessException("库存流水记录失败，请重试");
         }
+    }
+
+    /**
+     * 统计该SKU待支付未支付订单占用的可返还库存数量（订单取消时需返还，库存增长操作必须为其保留容量）
+     */
+    private long pendingUnpaidQuantity(Long skuId) {
+        if (skuId == null) {
+            return 0L;
+        }
+        long pending = ddOrderItemMapper.sumPendingUnpaidQuantityBySkuId(skuId);
+        return Math.max(0L, pending);
     }
 
     private StockChangeResultVo buildResult(Long skuId, int before, int change, int after,

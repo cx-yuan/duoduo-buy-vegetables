@@ -35,6 +35,7 @@ import com.ddmc.service.service.IDdProductSpuService;
 import com.ddmc.service.service.IDdProductStockService;
 import com.ddmc.service.service.IMallQueryService;
 import com.ddmc.service.support.MallCatalogSupport;
+import com.ddmc.service.support.MoneySupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -332,7 +333,7 @@ public class MallQueryServiceImpl implements IMallQueryService {
             if (sku.getUnitName() != null && !sku.getUnitName().trim().isEmpty()) {
                 enabledUnits.add(sku.getUnitName().trim());
             }
-            if (sku.getSalePriceCent() == null) {
+            if (sku.getSalePriceCent() == null || MoneySupport.isPriceAbnormal(sku.getSalePriceCent())) {
                 continue;
             }
             if (priceMinCent == null || sku.getSalePriceCent() < priceMinCent) {
@@ -375,11 +376,13 @@ public class MallQueryServiceImpl implements IMallQueryService {
             boolean stockInitialized = stock != null && stock.getStockQuantity() != null;
             int stockQuantity = stockInitialized ? stock.getStockQuantity() : 0;
             boolean enabled = Objects.equals(sku.getStatus(), SKU_STATUS_ENABLED);
-            boolean available = enabled && stockInitialized && stockQuantity > 0;
+            // 异常售价（负数/超过业务上限/为空）与购物车、订单确认保持同一可购买判断：不可购买
+            boolean priceValid = sku.getSalePriceCent() != null && !MoneySupport.isPriceAbnormal(sku.getSalePriceCent());
+            boolean available = enabled && priceValid && stockInitialized && stockQuantity > 0;
             skuVo.setStockInitialized(stockInitialized);
             skuVo.setStockQuantity(stockInitialized ? stockQuantity : null);
             skuVo.setAvailable(available);
-            skuVo.setSoldOut(enabled && !available);
+            skuVo.setSoldOut(enabled && (!stockInitialized || stockQuantity <= 0));
             vo.getSkus().add(skuVo);
         }
 

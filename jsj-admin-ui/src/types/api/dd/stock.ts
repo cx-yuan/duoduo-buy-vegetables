@@ -63,6 +63,8 @@ export interface StockLogListVo {
   afterQuantity?: number
   remark?: string
   createBy?: string
+  /** 操作人类型：1后台用户，2消费者 */
+  operatorType?: number
   operatorName?: string
   orderId?: string
   orderNo?: string

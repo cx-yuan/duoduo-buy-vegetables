@@ -37,4 +37,9 @@ public interface DdProductCategoryMapper extends BaseMapper<DdProductCategory> {
                                          @Param("categoryName") String categoryName,
                                          @Param("excludeId") Long excludeId);
 
+    /**
+     * 加行锁读取分类（分类启停/编辑/删除与下单分类可用性校验统一锁定分类行）
+     */
+    DdProductCategory lockById(@Param("id") Long id);
+
 }

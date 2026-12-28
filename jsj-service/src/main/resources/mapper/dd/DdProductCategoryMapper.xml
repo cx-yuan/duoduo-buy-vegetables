@@ -19,4 +19,13 @@
           AND (#{excludeId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeId,jdbcType=BIGINT})
     </select>
 
+    <!-- 加行锁读取分类 -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdProductCategory">
+        SELECT *
+        FROM dd_product_category
+        WHERE id = #{id}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
 </mapper>

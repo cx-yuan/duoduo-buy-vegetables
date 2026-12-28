@@ -12,13 +12,18 @@
                l.before_quantity,
                l.after_quantity,
                l.remark,
+               l.operator_type,
                l.create_by,
                l.create_time,
                s.spu_name,
                k.sku_code,
                k.sku_name,
                o.order_no,
-               COALESCE(u.nick_name, u.user_name) AS operator_name,
+               CASE WHEN l.operator_type = 2
+                        THEN COALESCE(NULLIF(mu.nickname, ''), CONCAT('消费者#', l.create_by))
+                    WHEN l.operator_type = 1
+                        THEN COALESCE(NULLIF(u.nick_name, ''), NULLIF(u.user_name, ''), CONCAT('后台用户#', l.create_by))
+                    ELSE NULL END AS operator_name,
                COALESCE((SELECT GROUP_CONCAT(v.value_name
                                              ORDER BY sp.sort_order ASC, sp.id ASC, v.sort_order ASC, v.id ASC
                                              SEPARATOR ' / ')
@@ -31,7 +36,8 @@
         LEFT JOIN dd_product_sku k ON k.id = l.sku_id
         LEFT JOIN dd_product_spu s ON s.id = k.spu_id
         LEFT JOIN dd_order o ON o.id = l.order_id AND o.is_delete = 0
-        LEFT JOIN sys_user u ON u.user_id = l.create_by
+        LEFT JOIN sys_user u ON u.user_id = l.create_by AND l.operator_type = 1
+        LEFT JOIN `user` mu ON mu.id = l.create_by AND l.operator_type = 2
         <where>
             l.is_delete = 0
             <if test="query.skuId != null">

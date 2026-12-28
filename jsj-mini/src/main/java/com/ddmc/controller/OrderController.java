@@ -60,6 +60,10 @@ public class OrderController {
         OrderCreateCommand command = new OrderCreateCommand();
         command.setClientRequestId(req.getClientRequestId());
         command.setPickupPointId(req.getPickupPointId());
+        command.setExpectedPickupPointName(req.getExpectedPickupPointName());
+        command.setExpectedPickupPointAddress(req.getExpectedPickupPointAddress());
+        command.setExpectedPickupContactName(req.getExpectedPickupContactName());
+        command.setExpectedPickupContactPhone(req.getExpectedPickupContactPhone());
         command.setExpectedPickupDate(req.getExpectedPickupDate());
         command.setExpectedTotalQuantity(req.getExpectedTotalQuantity());
         command.setExpectedTotalAmountCent(req.getExpectedTotalAmountCent());

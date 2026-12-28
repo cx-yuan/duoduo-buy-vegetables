@@ -29,6 +29,18 @@ public class OrderCreateCommand implements Serializable {
     @ApiModelProperty(value = "自提点ID（客户端确认时选择的当前自提点）")
     private Long pickupPointId;
 
+    @ApiModelProperty(value = "客户端确认的自提点名称快照")
+    private String expectedPickupPointName;
+
+    @ApiModelProperty(value = "客户端确认的自提点完整地址快照")
+    private String expectedPickupPointAddress;
+
+    @ApiModelProperty(value = "客户端确认的自提点联系人快照")
+    private String expectedPickupContactName;
+
+    @ApiModelProperty(value = "客户端确认的自提点联系电话快照")
+    private String expectedPickupContactPhone;
+
     @ApiModelProperty(value = "客户端确认的预计提货日期（yyyy-MM-dd，服务端会与当前计算结果比对）")
     private String expectedPickupDate;
 

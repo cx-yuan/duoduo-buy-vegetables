@@ -64,6 +64,9 @@ public class StockLogListVo implements Serializable {
     @ApiModelProperty(value = "操作人ID")
     private Long createBy;
 
+    @ApiModelProperty(value = "操作人类型：1后台用户，2消费者")
+    private Integer operatorType;
+
     @ApiModelProperty(value = "操作人名称")
     private String operatorName;
 

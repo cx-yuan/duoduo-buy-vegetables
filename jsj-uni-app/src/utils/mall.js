@@ -146,6 +146,19 @@ export function comparePriceCent(a, b) {
   return leftNeg ? -cmp : cmp
 }
 
+/** 商品售价业务上限（分）：与后端 MoneySupport.MAX_PRICE_CENT 保持一致（999999.99元） */
+export const MAX_PRICE_CENT = '99999999'
+
+/**
+ * 判断售价（分）是否有效：非空、非负且不超过业务上限
+ * 与后端商品详情 available、购物车有效性、订单确认校验保持同一判断
+ */
+export function isPriceCentValid(cent) {
+  const normalized = normalizeCentString(cent)
+  if (normalized === null || normalized.startsWith('-')) return false
+  return comparePriceCent(normalized, MAX_PRICE_CENT) <= 0
+}
+
 /** 价格展示：单价格或真实价格区间（多规格商品按启用SKU最低价~最高价展示） */
 export function formatPriceRange(minCent, maxCent) {
   if (minCent === null || minCent === undefined || minCent === '') return '¥--'

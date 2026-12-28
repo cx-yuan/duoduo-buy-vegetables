@@ -1,5 +1,12 @@
 <template>
   <view class="confirm-page">
+    <!-- 未确认结果的订单请求恢复提示 -->
+    <view class="pending-card" v-if="pendingRequest">
+      <text class="pending-title">上次订单提交结果未确认</text>
+      <text class="pending-desc">已恢复上次提交的原始内容与请求标识，点击“重试提交订单”可安全重试；系统按请求标识幂等处理，不会重复下单。</text>
+      <view class="pending-retry-btn" v-if="!preview && !loading" @click="handleSubmit">重试提交订单</view>
+    </view>
+
     <!-- 加载中 -->
     <view class="state-box" v-if="loading && !preview">
       <text class="state-text">加载中...</text>
@@ -16,7 +23,7 @@
       <view class="card pickup-card">
         <view class="card-head">
           <text class="card-title">自提点</text>
-          <text class="link-btn" @click="goPickup">{{ preview.pickupPoint ? '更换' : '去选择' }}</text>
+          <text class="link-btn" v-if="!pendingRequest" @click="goPickup">{{ preview.pickupPoint ? '更换' : '去选择' }}</text>
         </view>
 
         <template v-if="preview.pickupPoint">
@@ -28,12 +35,12 @@
           </view>
           <view class="pickup-warning" v-if="preview.pickupPoint.available === false">
             <text class="warning-text">当前自提点已停用，请重新选择后再提交订单</text>
-            <view class="warning-btn" @click="goPickup">重新选择</view>
+            <view class="warning-btn" v-if="!pendingRequest" @click="goPickup">重新选择</view>
           </view>
         </template>
         <view class="pickup-empty" v-else>
           <text class="empty-text">还没有选择自提点，请先选择自提点</text>
-          <view class="warning-btn" @click="goPickup">选择自提点</view>
+          <view class="warning-btn" v-if="!pendingRequest" @click="goPickup">选择自提点</view>
         </view>
       </view>
 
@@ -78,7 +85,7 @@
         </view>
         <view class="empty-goods" v-else>
           <text class="empty-text">暂无有效结算商品</text>
-          <view class="warning-btn" @click="goBackCart">返回购物车</view>
+          <view class="warning-btn" v-if="!pendingRequest" @click="goBackCart">返回购物车</view>
         </view>
       </view>
 
@@ -103,6 +110,7 @@
           maxlength="200"
           placeholder="选填，如：到店自提时间、分装要求等"
           auto-height
+          :disabled="!!pendingRequest || submitting"
         />
         <text class="remark-count">{{ remark.length }}/200</text>
       </view>
@@ -114,16 +122,18 @@
             <text class="submit-label">应付：</text>
             <text class="submit-amount">{{ formatPrice(preview.totalAmountCent) }}</text>
           </view>
-          <text class="submit-block-reason" v-if="!preview.canSubmit && preview.submitBlockReason">
+          <text class="submit-block-reason" v-if="pendingRequest">请重试提交上次未确认的订单请求</text>
+          <text class="submit-block-reason" v-else-if="loading">正在刷新订单信息...</text>
+          <text class="submit-block-reason" v-else-if="!preview.canSubmit && preview.submitBlockReason">
             {{ preview.submitBlockReason }}
           </text>
           <text class="submit-sub" v-else>共 {{ preview.totalQuantity || 0 }} 件商品</text>
         </view>
         <view
           class="submit-btn"
-          :class="{ disabled: !preview.canSubmit || submitting }"
+          :class="{ disabled: submitDisabled }"
           @click="handleSubmit"
-        >{{ submitting ? '提交中...' : '提交订单' }}</view>
+        >{{ submitting ? '提交中...' : (pendingRequest ? '重试提交订单' : '提交订单') }}</view>
       </view>
     </template>
 
@@ -134,9 +144,13 @@
 <script setup>
 import { ref, reactive, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
+import { useUserStore } from '@/store/modules/user'
 import { getOrderPreview, createOrder } from '@/api/order'
 import { resolveResourceUrl, formatPrice } from '@/utils/mall'
 
+const PENDING_KEY_PREFIX = 'ddmc_order_pending_'
+
+const userStore = useUserStore()
 const loading = ref(true)
 const loadError = ref(false)
 const preview = ref(null)
@@ -144,14 +158,76 @@ const remark = ref('')
 const submitting = ref(false)
 const imageErrors = reactive({})
 const clientRequestId = ref('')
+const pendingRequest = ref(null)
 
 let previousSignature = ''
 let loadedOnce = false
+let previewSeq = 0
 
 const items = computed(() => (preview.value && preview.value.items) || [])
 
+const submitDisabled = computed(() => {
+  if (submitting.value || loading.value) return true
+  if (pendingRequest.value) return false
+  return !preview.value || !preview.value.canSubmit
+})
+
 function generateRequestId() {
   return 'ORD' + Date.now() + Math.random().toString(36).slice(2, 10)
+}
+
+function pendingStorageKey() {
+  const info = userStore.userInfo
+  const userId = info && info.userId !== undefined && info.userId !== null ? String(info.userId) : ''
+  return userId ? PENDING_KEY_PREFIX + userId : ''
+}
+
+function loadPendingRequest() {
+  const key = pendingStorageKey()
+  if (!key) return null
+  try {
+    const raw = uni.getStorageSync(key)
+    if (!raw) return null
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!data || !data.clientRequestId || !data.payload) return null
+    return data
+  } catch (e) {
+    return null
+  }
+}
+
+function savePendingRequest(data) {
+  const key = pendingStorageKey()
+  if (!key) return
+  try {
+    uni.setStorageSync(key, JSON.stringify(data))
+  } catch (e) {
+    // 本地暂存失败不影响本次提交，页面内仍保留 pendingRequest
+  }
+}
+
+function clearPendingRequest() {
+  const key = pendingStorageKey()
+  if (key) {
+    try {
+      uni.removeStorageSync(key)
+    } catch (e) {
+      // ignore
+    }
+  }
+  pendingRequest.value = null
+}
+
+function restorePendingRequest() {
+  if (pendingRequest.value) return
+  const stored = loadPendingRequest()
+  if (stored) {
+    pendingRequest.value = stored
+    clientRequestId.value = stored.clientRequestId
+    if (stored.payload && stored.payload.remark) {
+      remark.value = stored.payload.remark
+    }
+  }
 }
 
 function buildSignature(data) {
@@ -174,15 +250,20 @@ function onImageError(skuId) {
 }
 
 const loadPreview = async (showLoading) => {
+  const seq = ++previewSeq
   if (showLoading || !preview.value) {
+    loading.value = true
+  } else {
+    // 已有数据时刷新也标记加载中，期间禁止提交，防止旧数据提交
     loading.value = true
   }
   loadError.value = false
   try {
     const res = await getOrderPreview()
+    if (seq !== previewSeq) return
     const data = res || null
     const signature = buildSignature(data)
-    if (loadedOnce && previousSignature && signature !== previousSignature) {
+    if (!pendingRequest.value && loadedOnce && previousSignature && signature !== previousSignature) {
       // 自提点/商品/价格/日期发生变化后重新确认，使用新的请求标识
       clientRequestId.value = generateRequestId()
     }
@@ -190,65 +271,115 @@ const loadPreview = async (showLoading) => {
     previousSignature = signature
     loadedOnce = true
   } catch (e) {
+    if (seq !== previewSeq) return
     if (!preview.value) {
       loadError.value = true
     }
   } finally {
-    loading.value = false
+    if (seq === previewSeq) {
+      loading.value = false
+    }
+  }
+}
+
+const buildPayloadFromPreview = () => {
+  const data = preview.value
+  const point = data.pickupPoint
+  return {
+    clientRequestId: clientRequestId.value,
+    pickupPointId: point.pickupPointId,
+    expectedPickupPointName: point.pointName || '',
+    expectedPickupPointAddress: point.fullAddress || '',
+    expectedPickupContactName: point.contactName || '',
+    expectedPickupContactPhone: point.contactPhone || '',
+    expectedPickupDate: data.pickupDate,
+    expectedTotalQuantity: data.totalQuantity,
+    expectedTotalAmountCent: String(data.totalAmountCent),
+    remark: remark.value.trim() || undefined,
+    items: items.value.map(item => ({
+      skuId: item.skuId,
+      quantity: item.quantity,
+      expectedUnitPriceCent: String(item.unitPriceCent),
+      expectedAmountCent: String(item.amountCent)
+    }))
   }
 }
 
 const handleSubmit = async () => {
-  if (submitting.value) return
-  if (!preview.value || !preview.value.canSubmit) {
-    uni.showToast({ title: (preview.value && preview.value.submitBlockReason) || '暂不可提交订单', icon: 'none' })
-    return
+  if (submitting.value || loading.value) return
+
+  let requestId
+  let payload
+  if (pendingRequest.value) {
+    // 存在未确认结果的原请求：沿用原请求标识及原始请求参数安全重试
+    requestId = pendingRequest.value.clientRequestId
+    payload = pendingRequest.value.payload
+    if (!payload.expectedPickupPointName) {
+      // 兼容旧暂存结构：补齐后按当前数据重新确认
+      clearPendingRequest()
+      clientRequestId.value = generateRequestId()
+      uni.showToast({ title: '上次请求信息不完整，请重新确认后提交', icon: 'none' })
+      loadPreview(false)
+      return
+    }
+  } else {
+    if (!preview.value || !preview.value.canSubmit) {
+      uni.showToast({ title: (preview.value && preview.value.submitBlockReason) || '暂不可提交订单', icon: 'none' })
+      return
+    }
+    const point = preview.value.pickupPoint
+    if (!point || point.available !== true) {
+      uni.showToast({ title: '请先选择有效自提点', icon: 'none' })
+      return
+    }
+    if (items.value.length === 0) {
+      uni.showToast({ title: '暂无可结算商品', icon: 'none' })
+      return
+    }
+    requestId = clientRequestId.value
+    payload = buildPayloadFromPreview()
+    // 提交前暂存请求标识与原始参数：网络异常时可安全重试，页面重载后可恢复
+    pendingRequest.value = { clientRequestId: requestId, payload }
+    savePendingRequest(pendingRequest.value)
   }
-  const point = preview.value.pickupPoint
-  if (!point || point.available !== true) {
-    uni.showToast({ title: '请先选择有效自提点', icon: 'none' })
-    return
-  }
-  if (items.value.length === 0) {
-    uni.showToast({ title: '暂无可结算商品', icon: 'none' })
-    return
-  }
+
   submitting.value = true
   try {
-    const payload = {
-      clientRequestId: clientRequestId.value,
-      pickupPointId: point.pickupPointId,
-      expectedPickupDate: preview.value.pickupDate,
-      expectedTotalQuantity: preview.value.totalQuantity,
-      expectedTotalAmountCent: String(preview.value.totalAmountCent),
-      remark: remark.value.trim() || undefined,
-      items: items.value.map(item => ({
-        skuId: item.skuId,
-        quantity: item.quantity,
-        expectedUnitPriceCent: String(item.unitPriceCent),
-        expectedAmountCent: String(item.amountCent)
-      }))
-    }
-    const res = await createOrder(payload)
+    const res = await createOrder({ ...payload, clientRequestId: requestId })
     const orderId = res && res.orderId
     if (!orderId) {
       throw new Error('订单创建结果异常')
     }
+    // 订单已创建（或幂等返回原订单）：清除暂存并进入支付页
+    clearPendingRequest()
     uni.redirectTo({ url: '/pages/order/pay?orderId=' + orderId })
   } catch (e) {
-    if (e && Number(e.code) === 409) {
-      // 价格/数量/自提点/提货日期发生变化：明确提示重新确认，不静默按新价格下单
+    const hasBizCode = e && e.code !== undefined && e.code !== null
+    if (hasBizCode && Number(e.code) === 409) {
+      // 订单信息变化（价格/数量/自提点/提货日期/地址等）：服务端未创建订单，清除暂存并重新确认
+      clearPendingRequest()
+      clientRequestId.value = generateRequestId()
       uni.showModal({
         title: '订单信息已变化',
         content: (e && e.msg) || '商品价格、数量、自提点或提货日期已发生变化，请重新确认后提交',
         showCancel: false,
         success: () => {
-          clientRequestId.value = generateRequestId()
           loadPreview(false)
         }
       })
-    } else if (e && e.msg) {
+    } else if (hasBizCode && e.msg && e.msg !== '服务器内部错误') {
+      // 明确业务失败（库存不足、商品失效、账号异常等）：服务端未创建订单，清除暂存并刷新
+      clearPendingRequest()
+      clientRequestId.value = generateRequestId()
       uni.showToast({ title: e.msg, icon: 'none' })
+      loadPreview(false)
+    } else {
+      // 网络异常/超时/响应异常：保留原请求标识与原始参数，安全重试
+      uni.showModal({
+        title: '网络异常，提交结果未确认',
+        content: '已保留本次请求标识与提交内容，请点击“重试提交订单”安全重试，系统不会重复下单。',
+        showCancel: false
+      })
     }
   } finally {
     submitting.value = false
@@ -256,10 +387,15 @@ const handleSubmit = async () => {
 }
 
 const goPickup = () => {
+  if (pendingRequest.value || submitting.value) {
+    uni.showToast({ title: '请先处理未确认的订单提交', icon: 'none' })
+    return
+  }
   uni.navigateTo({ url: '/pages/pickup/index' })
 }
 
 const goBackCart = () => {
+  if (pendingRequest.value) return
   const pages = getCurrentPages()
   if (pages && pages.length > 1) {
     uni.navigateBack()
@@ -269,10 +405,14 @@ const goBackCart = () => {
 }
 
 onLoad(() => {
-  clientRequestId.value = generateRequestId()
+  restorePendingRequest()
+  if (!clientRequestId.value) {
+    clientRequestId.value = generateRequestId()
+  }
 })
 
 onShow(() => {
+  restorePendingRequest()
   loadPreview(!loadedOnce)
 })
 </script>
@@ -283,6 +423,38 @@ onShow(() => {
   background-color: #f5f7f5;
   padding: 20rpx 24rpx calc(180rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+}
+
+.pending-card {
+  background-color: #fdf6ec;
+  border: 1rpx solid #f3dfc2;
+  border-radius: 14rpx;
+  padding: 18rpx 22rpx;
+  margin-bottom: 20rpx;
+}
+
+.pending-title {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #8a5a16;
+  margin-bottom: 6rpx;
+}
+
+.pending-desc {
+  font-size: 22rpx;
+  color: #9a6a24;
+  line-height: 1.6;
+}
+
+.pending-retry-btn {
+  margin-top: 14rpx;
+  display: inline-block;
+  padding: 10rpx 28rpx;
+  font-size: 24rpx;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 28rpx;
 }
 
 .state-box {

@@ -152,7 +152,7 @@ public class DdProductCategoryServiceImpl extends ServiceImpl<DdProductCategoryM
         if (status == null || (status != STATUS_DISABLED && status != STATUS_ENABLED)) {
             throw new BusinessException("分类状态不合法");
         }
-        DdProductCategory existing = getById(id);
+        DdProductCategory existing = baseMapper.lockById(id);
         if (existing == null) {
             throw new BusinessException("分类不存在或已删除");
         }
@@ -185,7 +185,7 @@ public class DdProductCategoryServiceImpl extends ServiceImpl<DdProductCategoryM
         if (id == null) {
             throw new BusinessException("分类ID不能为空");
         }
-        DdProductCategory existing = getById(id);
+        DdProductCategory existing = baseMapper.lockById(id);
         if (existing == null) {
             throw new BusinessException("分类不存在或已删除");
         }
@@ -247,7 +247,7 @@ public class DdProductCategoryServiceImpl extends ServiceImpl<DdProductCategoryM
      * 修改分类
      */
     private void updateCategory(DdProductCategoryDto dto) {
-        DdProductCategory existing = getById(dto.getId());
+        DdProductCategory existing = baseMapper.lockById(dto.getId());
         if (existing == null) {
             throw new BusinessException("分类不存在或已删除");
         }

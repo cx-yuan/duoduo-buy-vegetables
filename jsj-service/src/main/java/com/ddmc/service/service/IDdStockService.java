@@ -17,6 +17,11 @@ import java.util.List;
  */
 public interface IDdStockService {
 
+    /** 库存流水操作人类型：后台用户（sys_user） */
+    int OPERATOR_TYPE_ADMIN = 1;
+    /** 库存流水操作人类型：消费者（user） */
+    int OPERATOR_TYPE_CONSUMER = 2;
+
     /**
      * 预处理库存列表查询条件：解析所选分类及其下级分类ID。
      * <p>内部执行分类查询，必须在开启分页（PageHelper.startPage）之前调用。</p>
@@ -66,4 +71,13 @@ public interface IDdStockService {
      */
     StockChangeResultVo applyStockChange(Long skuId, Integer changeType, Integer changeQuantity,
                                          Long orderId, String remark, Long operatorId);
+
+    /**
+     * 通用库存变动（显式指定操作人类型，避免后台用户ID与消费者ID混用）：
+     * 下单扣减/消费者取消返还/退款返还按消费者身份记录操作人，后台发起的退款返还等按后台身份记录。
+     *
+     * @param operatorType 操作人类型：1后台用户，2消费者
+     */
+    StockChangeResultVo applyStockChange(Long skuId, Integer changeType, Integer changeQuantity,
+                                         Long orderId, String remark, Long operatorId, Integer operatorType);
 }
