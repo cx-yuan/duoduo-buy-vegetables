@@ -211,6 +211,7 @@ mvn javafx:run
 - [README.md](README.md)：本文件（模块架构、环境配置、SQL 执行顺序、账号、模拟支付/退款/验证码说明）。
 - [doc/project-index.md](doc/project-index.md)：脚手架历史架构索引（部分端口/库名描述为早期版本，以本 README 为准）。
 - [doc/acceptance-checklist.md](doc/acceptance-checklist.md)：三端联动人工验收清单（含操作步骤、预期结果与待验收状态）。
+- [sql/testdata/README.md](sql/testdata/README.md)：完整业务表测试数据、测试账号与测试图片说明。
 - [多多买菜_功能开发清单.csv](多多买菜_功能开发清单.csv)：43 项已完成功能与 F01 整体验收状态及交付记录。
 
 ## 八、已知限制
