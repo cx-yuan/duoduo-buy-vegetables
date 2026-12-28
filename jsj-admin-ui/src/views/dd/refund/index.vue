@@ -386,6 +386,7 @@
 </template>
 
 <script setup lang="ts" name="DdRefund">
+import { useRoute } from 'vue-router'
 import { listAdminRefunds, getAdminRefund, auditRefund, executeRefund, getRefundProofBlob } from '@/api/dd/refund'
 import { listConsumer } from '@/api/dd/consumer'
 import { listPickupPoint } from '@/api/dd/pickup'
@@ -742,6 +743,14 @@ function orderStatusText(status: any) {
 onBeforeUnmount(() => {
   handleDetailClosed()
 })
+
+const route = useRoute()
+// 支持工作台通过路由查询参数带入退款状态筛选（0待审核 1审核通过 2已拒绝 3已退款）
+const routeStatus = route.query && route.query.status
+if (routeStatus !== undefined && routeStatus !== null && routeStatus !== ''
+  && ['0', '1', '2', '3'].includes(String(routeStatus))) {
+  queryParams.status = String(routeStatus)
+}
 
 searchConsumers('')
 searchPickupPoints('')

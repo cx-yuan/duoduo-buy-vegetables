@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DashboardMapper">
+
+    <!-- 按支付时间 pay_time 自然日聚合实际支付金额与支付订单数（含之后退款的已支付订单，仅排除逻辑删除） -->
+    <select id="selectPaidDaily" resultType="com.ddmc.service.dto.dashboard.DailyAmountRow">
+        SELECT DATE_FORMAT(pay_time, '%Y-%m-%d') AS stat_date,
+               COALESCE(SUM(paid_amount_cent), 0) AS amount_cent,
+               COUNT(1) AS order_count
+        FROM dd_order
+        WHERE is_delete = 0
+          AND pay_time IS NOT NULL
+          AND pay_time &gt;= #{start}
+          AND pay_time &lt; #{end}
+        GROUP BY DATE_FORMAT(pay_time, '%Y-%m-%d')
+        ORDER BY stat_date ASC
+    </select>
+
+    <!-- 按退款时间 refund_time 自然日聚合已退款金额（status=3 已退款，仅排除逻辑删除） -->
+    <select id="selectRefundDaily" resultType="com.ddmc.service.dto.dashboard.DailyAmountRow">
+        SELECT DATE_FORMAT(refund_time, '%Y-%m-%d') AS stat_date,
+               COALESCE(SUM(refund_amount_cent), 0) AS amount_cent
+        FROM dd_refund
+        WHERE is_delete = 0
+          AND status = 3
+          AND refund_time IS NOT NULL
+          AND refund_time &gt;= #{start}
+          AND refund_time &lt; #{end}
+        GROUP BY DATE_FORMAT(refund_time, '%Y-%m-%d')
+        ORDER BY stat_date ASC
+    </select>
+
+    <!-- 统计指定时间范围内创建的订单数（按 create_time） -->
+    <select id="countCreatedOrders" resultType="long">
+        SELECT COUNT(1)
+        FROM dd_order
+        WHERE is_delete = 0
+          AND create_time &gt;= #{start}
+          AND create_time &lt; #{end}
+    </select>
+
+    <!-- 平台工作台汇总计数：SPU/待配送订单/待审核退款/待审核团长入驻/库存预警SKU/缺货SKU -->
+    <select id="selectPlatformCounts" resultType="com.ddmc.service.dto.dashboard.PlatformCountsRow">
+        SELECT
+            (SELECT COUNT(1)
+             FROM dd_product_spu
+             WHERE is_delete = 0) AS spu_count,
+            (SELECT COUNT(1)
+             FROM dd_order
+             WHERE is_delete = 0
+               AND order_status = 1
+               AND pay_status = 1) AS pending_delivery_order_count,
+            (SELECT COUNT(1)
+             FROM dd_refund
+             WHERE is_delete = 0
+               AND status = 0) AS pending_refund_count,
+            (SELECT COUNT(1)
+             FROM dd_leader_application
+             WHERE is_delete = 0
+               AND audit_status = 0) AS pending_leader_application_count,
+            (SELECT COUNT(1)
+             FROM dd_product_sku k
+             JOIN dd_product_spu s ON s.id = k.spu_id AND s.is_delete = 0
+             JOIN dd_product_stock st ON st.sku_id = k.id AND st.is_delete = 0
+             WHERE k.is_delete = 0
+               AND st.stock_quantity &gt; 0
+               AND st.stock_quantity &lt;= st.warning_quantity) AS stock_warning_sku_count,
+            (SELECT COUNT(1)
+             FROM dd_product_sku k
+             JOIN dd_product_spu s ON s.id = k.spu_id AND s.is_delete = 0
+             JOIN dd_product_stock st ON st.sku_id = k.id AND st.is_delete = 0
+             WHERE k.is_delete = 0
+               AND st.stock_quantity &lt;= 0) AS out_of_stock_sku_count
+    </select>
+
+    <!-- 团长工作台汇总计数：仅统计当前团长所属自提点（不接收客户端团长ID） -->
+    <select id="selectLeaderCounts" resultType="com.ddmc.service.dto.dashboard.LeaderCountsRow">
+        SELECT
+            (SELECT COUNT(1)
+             FROM dd_delivery_batch b
+             JOIN dd_pickup_point p ON p.id = b.pickup_point_id
+                                  AND p.is_delete = 0
+                                  AND p.leader_id = #{leaderId}
+             WHERE b.is_delete = 0
+               AND b.status = 1) AS pending_receive_batch_count,
+            (SELECT COUNT(1)
+             FROM dd_order o
+             JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                                  AND p.is_delete = 0
+                                  AND p.leader_id = #{leaderId}
+             WHERE o.is_delete = 0
+               AND o.order_status = 3
+               AND o.pay_status = 1
+               AND NOT EXISTS (SELECT 1
+                               FROM dd_refund r
+                               WHERE r.order_id = o.id
+                                 AND r.is_delete = 0
+                                 AND r.status IN (0, 1))) AS pending_pickup_available_count,
+            (SELECT COUNT(1)
+             FROM dd_order o
+             JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                                  AND p.is_delete = 0
+                                  AND p.leader_id = #{leaderId}
+             WHERE o.is_delete = 0
+               AND o.order_status = 3
+               AND o.pay_status = 1
+               AND EXISTS (SELECT 1
+                           FROM dd_refund r
+                           WHERE r.order_id = o.id
+                             AND r.is_delete = 0
+                             AND r.status IN (0, 1))) AS pending_pickup_blocked_count,
+            (SELECT COUNT(1)
+             FROM dd_order o
+             JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                                  AND p.is_delete = 0
+                                  AND p.leader_id = #{leaderId}
+             WHERE o.is_delete = 0
+               AND o.order_status = 4) AS completed_order_count,
+            (SELECT COUNT(1)
+             FROM dd_pickup_verify_log v
+             JOIN dd_pickup_point p ON p.id = v.pickup_point_id
+                                  AND p.is_delete = 0
+                                  AND p.leader_id = #{leaderId}
+             WHERE v.is_delete = 0
+               AND v.verify_time &gt;= #{start}
+               AND v.verify_time &lt; #{end}) AS today_verified_count
+    </select>
+
+</mapper>

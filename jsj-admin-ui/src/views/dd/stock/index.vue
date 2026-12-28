@@ -252,7 +252,7 @@
 </template>
 
 <script setup lang="ts" name="DdStock">
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import {
   listStock,
   listStockCategoryOptions,
@@ -265,6 +265,7 @@ import type { StockListVo, StockQueryParams, StockChangeResultVo } from '@/types
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
+const route = useRoute()
 const { dd_stock_status, dd_common_status } = proxy.useDict('dd_stock_status', 'dd_common_status')
 
 const stockList = ref<StockListVo[]>([])
@@ -488,6 +489,13 @@ function submitAction() {
   }).finally(() => {
     submitting.value = false
   })
+}
+
+// 支持工作台通过路由查询参数带入库存状态筛选（0未初始化 1缺货 2库存预警 3库存正常）
+const routeStockStatus = route.query && route.query.stockStatus
+if (routeStockStatus !== undefined && routeStockStatus !== null && routeStockStatus !== ''
+  && ['0', '1', '2', '3'].includes(String(routeStockStatus))) {
+  queryParams.value.stockStatus = String(routeStockStatus)
 }
 
 getCategoryOptions()

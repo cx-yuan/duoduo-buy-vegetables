@@ -214,6 +214,7 @@
 </template>
 
 <script setup lang="ts" name="DdLeaderDelivery">
+import { useRoute } from 'vue-router'
 import { listLeaderDeliveryBatches, getLeaderDeliveryBatch, receiveLeaderDeliveryBatch } from '@/api/dd/delivery'
 import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import type {
@@ -225,6 +226,7 @@ import type {
 import type { PickupPointListVo } from '@/types/api/dd/pickup'
 
 const { proxy } = getCurrentInstance() as any
+const route = useRoute()
 const { dd_delivery_batch_status, dd_order_status } = proxy.useDict(
   'dd_delivery_batch_status',
   'dd_order_status'
@@ -352,6 +354,13 @@ function goFeedback(row: DeliveryBatchListVo | DeliveryBatchDetailVo) {
   if (!batchId) return
   // 自动带入当前配送批次，进入配送异常反馈页后直接打开新增反馈弹窗
   proxy.$router.push({ path: '/leader-center/feedback', query: { batchId } })
+}
+
+// 支持工作台通过路由查询参数带入批次状态筛选（0待配送 1配送中 2已收货）
+const routeStatus = route.query && route.query.status
+if (routeStatus !== undefined && routeStatus !== null && routeStatus !== ''
+  && ['0', '1', '2'].includes(String(routeStatus))) {
+  queryParams.status = String(routeStatus)
 }
 
 loadPickupOptions()

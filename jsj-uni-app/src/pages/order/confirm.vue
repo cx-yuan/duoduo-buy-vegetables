@@ -286,17 +286,24 @@ function savePendingRequest(userId, data) {
   savePendingOrderRequest(userId, data)
 }
 
-function clearPendingForUser(userId) {
+function clearPendingForUser(userId, clientRequestId) {
   const uid = userId === undefined || userId === null ? '' : String(userId)
-  if (uid) {
-    // 仅清理指定用户（发起请求时身份）的暂存，不误清当前新账号的订单请求
-    clearPendingOrderRequest(uid)
-  }
-  // 仅当页面当前仍属于该用户时才清除页面内待确认请求
-  if (!uid || currentUserId() === uid) {
+  const rid = clientRequestId === undefined || clientRequestId === null ? '' : String(clientRequestId)
+  if (!uid || !rid) return false
+  // 同时匹配 userId 与 clientRequestId：仅当本地暂存仍属于该订单请求时才删除，避免误清同一消费者新请求
+  const removed = clearPendingOrderRequest(uid, rid)
+  // 仅当页面内待确认请求仍属于该用户且同一请求ID时才清除内存状态
+  if (currentUserId() === uid && pendingRequest.value && String(pendingRequest.value.clientRequestId || '') === rid) {
     pendingRequest.value = null
     pendingOwnerUserId = ''
   }
+  return removed
+}
+
+/** 页面内当前待确认请求是否仍为指定请求（或页面已无待确认请求） */
+function isCurrentPendingRequest(clientRequestId) {
+  if (!pendingRequest.value) return true
+  return String(pendingRequest.value.clientRequestId || '') === String(clientRequestId || '')
 }
 
 function restorePendingRequest() {
@@ -418,8 +425,8 @@ const handleSubmit = async () => {
     requestId = pendingRequest.value.clientRequestId
     payload = pendingRequest.value.payload
     if (!payload.expectedPickupPointName) {
-      // 兼容旧暂存结构：补齐后按当前数据重新确认
-      clearPendingForUser(submitUserId)
+      // 兼容旧暂存结构：补齐后按当前数据重新确认（仅按该请求ID精确清理）
+      clearPendingForUser(submitUserId, requestId)
       clientRequestId.value = generateRequestId()
       uni.showToast({ title: '上次请求信息不完整，请重新确认后提交', icon: 'none' })
       loadPreview(false)
@@ -460,10 +467,15 @@ const handleSubmit = async () => {
     if (!orderId) {
       throw new Error('订单创建结果异常')
     }
-    // 订单已创建（或幂等返回原订单）：仅清除发起请求用户的暂存，不误清当前新账号的订单请求
-    clearPendingForUser(submitUserId)
+    // 订单已创建（或幂等返回原订单）：按发起请求时的 userId + clientRequestId 精确清理暂存，不误清新请求
+    clearPendingForUser(submitUserId, requestId)
     // 旧账号的订单响应不得触发新账号页面跳转
     if (!userStore.isIdentityCurrent(submitIdentity) || currentUserId() !== submitUserId) {
+      return
+    }
+    // 页面内若已存在同一消费者的新订单请求，不得因旧请求成功响应而跳转覆盖
+    if (!isCurrentPendingRequest(requestId)) {
+      uni.showToast({ title: '原请求已创建订单，请前往“我的订单”查看', icon: 'none' })
       return
     }
     uni.redirectTo({ url: '/pages/order/pay?orderId=' + orderId })
@@ -471,14 +483,15 @@ const handleSubmit = async () => {
     // 明确区分业务拒绝 / 需要重新确认 / 网络故障 / 结果未知 / 登录失效，避免普通业务异常被误判为待确认请求
     const errorCategory = classifyOrderSubmitError(e)
     const identitySame = userStore.isIdentityCurrent(submitIdentity) && currentUserId() === submitUserId
+    const samePendingRequest = isCurrentPendingRequest(requestId)
     if (errorCategory === ORDER_SUBMIT_ERROR.UNAUTHORIZED) {
       // 登录失效：保留原请求标识与原始内容，request.js 已跳转登录页，重新登录后可从原入口恢复
       return
     }
     if (errorCategory === ORDER_SUBMIT_ERROR.CONFIRM_REQUIRED) {
-      // 订单信息变化（价格/数量/自提点/提货日期/地址等）：服务端未创建订单，仅清除发起请求用户暂存
-      clearPendingForUser(submitUserId)
-      if (!identitySame) return
+      // 订单信息变化（价格/数量/自提点/提货日期/地址等）：服务端未创建订单，仅按 userId + clientRequestId 精确清理
+      clearPendingForUser(submitUserId, requestId)
+      if (!identitySame || !samePendingRequest) return
       clientRequestId.value = generateRequestId()
       uni.showModal({
         title: '订单信息已变化',
@@ -490,22 +503,22 @@ const handleSubmit = async () => {
       })
     } else if (errorCategory === ORDER_SUBMIT_ERROR.ORDER_CONFLICT) {
       // 请求标识已关联已有订单：订单可能已创建，保留原暂存请求，不按明确未创建处理
-      if (!identitySame) return
+      if (!identitySame || !samePendingRequest) return
       uni.showModal({
         title: '该请求已关联已有订单',
         content: '该提交请求已关联已创建的订单，请前往“我的订单”查看，勿重复提交；如确认订单已创建，可点击“放弃恢复该请求”。',
         showCancel: false
       })
     } else if (errorCategory === ORDER_SUBMIT_ERROR.BUSINESS_REJECTED) {
-      // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，仅清除发起请求用户暂存
-      clearPendingForUser(submitUserId)
-      if (!identitySame) return
+      // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，仅精确清理该请求暂存
+      clearPendingForUser(submitUserId, requestId)
+      if (!identitySame || !samePendingRequest) return
       clientRequestId.value = generateRequestId()
       uni.showToast({ title: (e && (e.msg || e.message)) || '订单提交失败，请稍后重试', icon: 'none' })
       loadPreview(false)
     } else if (errorCategory === ORDER_SUBMIT_ERROR.NETWORK_FAILURE) {
       // 网络故障：请求可能未到达服务端，保留原请求标识与原始内容，安全重试不会重复下单
-      if (!identitySame) return
+      if (!identitySame || !samePendingRequest) return
       uni.showModal({
         title: '网络异常，订单未提交成功',
         content: '已保留本次请求标识与原始提交内容，请检查网络后点击“重试提交订单”，系统按请求标识幂等处理，不会重复下单。',
@@ -513,7 +526,7 @@ const handleSubmit = async () => {
       })
     } else {
       // 结果未知（超时/HTTP 5xx/服务端异常/响应异常）：保留原请求标识与原始内容，安全重试，避免重复下单
-      if (!identitySame) return
+      if (!identitySame || !samePendingRequest) return
       uni.showModal({
         title: '提交结果未确认',
         content: '已保留本次请求标识与原始提交内容，请点击“重试提交订单”安全重试，系统不会重复下单。',
@@ -527,12 +540,22 @@ const handleSubmit = async () => {
 
 const handleAbandonPending = () => {
   if (submitting.value || !pendingRequest.value) return
+  // 记录确认弹窗打开时的身份、暂存所属用户与请求ID，弹窗确认期间身份或请求变化则不再清理/刷新
+  const modalIdentity = userStore.captureIdentity()
+  const modalUserId = currentUserId()
+  const modalOwnerUserId = pendingOwnerUserId || modalUserId
+  const modalRequestId = String(pendingRequest.value.clientRequestId || '')
+  if (!modalUserId || !modalRequestId) return
   uni.showModal({
     title: '放弃恢复该请求',
     content: '放弃后仅移除本地待确认的请求记录，不会取消已创建的订单；如订单已创建，可在“我的订单”中查看。确定放弃吗？',
     success: (res) => {
       if (!res.confirm) return
-      clearPendingForUser(currentUserId())
+      const identitySame = userStore.isIdentityCurrent(modalIdentity) && currentUserId() === modalUserId
+      if (!identitySame) return
+      // 仅当页面内待确认请求仍是打开弹窗时的同一请求时才清理与刷新
+      if (!pendingRequest.value || String(pendingRequest.value.clientRequestId || '') !== modalRequestId) return
+      clearPendingForUser(modalOwnerUserId, modalRequestId)
       clientRequestId.value = generateRequestId()
       loadPreview(true)
     }

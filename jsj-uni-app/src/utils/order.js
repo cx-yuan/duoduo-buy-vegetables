@@ -151,13 +151,29 @@ export function savePendingOrderRequest(userId, data) {
   }
 }
 
-export function clearPendingOrderRequest(userId) {
+/**
+ * 按 userId + clientRequestId 精确清理未确认订单暂存：
+ * 仅当当前本地暂存仍属于同一订单请求（clientRequestId 匹配）时才删除，
+ * 防止同一消费者旧请求的延迟响应误清新的订单请求。
+ *
+ * @returns {boolean} 是否实际删除了对应暂存
+ */
+export function clearPendingOrderRequest(userId, clientRequestId) {
   const key = pendingStorageKey(userId)
-  if (!key) return
+  if (!key) return false
+  const requestId = clientRequestId === undefined || clientRequestId === null ? '' : String(clientRequestId).trim()
+  if (!requestId) return false
   try {
+    const raw = uni.getStorageSync(key)
+    if (!raw) return false
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!data || String(data.clientRequestId || '') !== requestId) {
+      return false
+    }
     uni.removeStorageSync(key)
+    return true
   } catch (e) {
-    // ignore
+    return false
   }
 }
 

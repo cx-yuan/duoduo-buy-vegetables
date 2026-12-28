@@ -276,6 +276,7 @@
 </template>
 
 <script setup lang="ts" name="DdLeaderApplication">
+import { useRoute } from 'vue-router'
 import {
   listLeaderApplication,
   getLeaderApplication,
@@ -289,6 +290,7 @@ import type {
 } from '@/types/api/dd/leaderApplication'
 
 const { proxy } = getCurrentInstance()
+const route = useRoute()
 const { dd_leader_audit_status, dd_common_status } = proxy.useDict('dd_leader_audit_status', 'dd_common_status')
 
 const applicationList = ref<LeaderApplicationListVo[]>([])
@@ -491,6 +493,13 @@ function submitReject() {
   }).finally(() => {
     rejectSubmitting.value = false
   })
+}
+
+// 支持工作台通过路由查询参数带入审核状态筛选（0待审核 1通过 2拒绝）
+const routeAuditStatus = route.query && route.query.auditStatus
+if (routeAuditStatus !== undefined && routeAuditStatus !== null && routeAuditStatus !== ''
+  && ['0', '1', '2'].includes(String(routeAuditStatus))) {
+  queryParams.value.auditStatus = String(routeAuditStatus)
 }
 
 getList()

@@ -275,6 +275,7 @@
 </template>
 
 <script setup lang="ts" name="DdOrder">
+import { useRoute } from 'vue-router'
 import { listOrder, getOrder } from '@/api/dd/order'
 import { listConsumer } from '@/api/dd/consumer'
 import { listPickupPoint } from '@/api/dd/pickup'
@@ -419,6 +420,20 @@ function openDetail(row: AdminOrderListVo) {
 
 searchConsumers('')
 searchPickupPoints('')
+const route = useRoute()
+
+// 支持工作台通过路由查询参数带入订单状态/支付状态筛选
+const routeOrderStatus = route.query && route.query.orderStatus
+if (routeOrderStatus !== undefined && routeOrderStatus !== null && routeOrderStatus !== ''
+  && ['0', '1', '2', '3', '4', '5', '6'].includes(String(routeOrderStatus))) {
+  queryParams.orderStatus = String(routeOrderStatus)
+}
+const routePayStatus = route.query && route.query.payStatus
+if (routePayStatus !== undefined && routePayStatus !== null && routePayStatus !== ''
+  && ['0', '1', '2'].includes(String(routePayStatus))) {
+  queryParams.payStatus = String(routePayStatus)
+}
+
 getList()
 </script>
 

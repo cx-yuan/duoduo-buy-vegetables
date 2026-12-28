@@ -304,6 +304,7 @@
 </template>
 
 <script setup lang="ts" name="DdLeaderVerify">
+import { useRoute } from 'vue-router'
 import { queryPickupOrder, verifyPickupOrder, listLeaderVerifyLogs, getLeaderVerifyLog } from '@/api/dd/verify'
 import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import { formatCent } from '@/utils/money'
@@ -318,6 +319,7 @@ import type { LeaderOrderDetailInner, LeaderOrderItemVo } from '@/types/api/dd/d
 import type { PickupPointListVo } from '@/types/api/dd/pickup'
 
 const { proxy } = getCurrentInstance() as any
+const route = useRoute()
 const { dd_order_status, dd_pay_status } = proxy.useDict('dd_order_status', 'dd_pay_status')
 const baseUrl = import.meta.env.VITE_APP_BASE_API
 
@@ -600,6 +602,12 @@ function handleTabChange(name: string | number) {
   if (name === 'log' && !logLoaded.value) {
     getLogList()
   }
+}
+
+// 支持工作台通过路由查询参数直接进入核销记录标签页
+if (route.query && route.query.tab === 'log') {
+  activeTab.value = 'log'
+  getLogList()
 }
 
 loadPickupOptions()

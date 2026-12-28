@@ -224,6 +224,7 @@
 </template>
 
 <script setup lang="ts" name="DdLeaderOrder">
+import { useRoute } from 'vue-router'
 import { listLeaderOrders, getLeaderOrder } from '@/api/dd/delivery'
 import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import { formatCent } from '@/utils/money'
@@ -237,6 +238,7 @@ import type {
 import type { PickupPointListVo } from '@/types/api/dd/pickup'
 
 const { proxy } = getCurrentInstance() as any
+const route = useRoute()
 const { dd_order_status, dd_pay_status, dd_refund_status } = proxy.useDict('dd_order_status', 'dd_pay_status', 'dd_refund_status')
 const baseUrl = import.meta.env.VITE_APP_BASE_API
 
@@ -330,6 +332,13 @@ function openDetail(row: LeaderOrderListVo) {
   }).finally(() => {
     detailLoading.value = false
   })
+}
+
+// 支持工作台通过路由查询参数带入订单状态筛选（仅支持 3待自提 4已完成）
+const routeOrderStatus = route.query && route.query.orderStatus
+if (routeOrderStatus !== undefined && routeOrderStatus !== null && routeOrderStatus !== ''
+  && ['3', '4'].includes(String(routeOrderStatus))) {
+  queryParams.orderStatus = String(routeOrderStatus)
 }
 
 loadPickupOptions()
