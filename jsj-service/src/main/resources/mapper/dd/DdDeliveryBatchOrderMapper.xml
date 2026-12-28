@@ -28,16 +28,16 @@
           AND is_delete = 0
         LIMIT 1
     </select>
-    <!-- 批量查询订单所属配送批次信息（退款执行前判断批次是否确认收货） -->
+    <!-- 批量查询订单所属配送批次信息（LEFT JOIN 保留批次缺失的异常关联记录，便于区分未分配批次与关联数据异常） -->
     <select id="selectOrderBatchInfos" resultType="com.ddmc.service.dto.refund.OrderBatchInfoRow">
         SELECT bo.order_id,
-               b.id AS batch_id,
+               bo.batch_id,
                b.batch_no,
                b.status AS batch_status,
                b.dispatch_time,
                b.receive_time
         FROM dd_delivery_batch_order bo
-        JOIN dd_delivery_batch b ON b.id = bo.batch_id AND b.is_delete = 0
+        LEFT JOIN dd_delivery_batch b ON b.id = bo.batch_id AND b.is_delete = 0
         WHERE bo.is_delete = 0
           AND bo.order_id IN
           <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">

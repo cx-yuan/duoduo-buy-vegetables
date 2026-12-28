@@ -10,9 +10,11 @@ import com.ddmc.service.dto.refund.AdminRefundExecuteResultVo;
 import com.ddmc.service.dto.refund.AdminRefundListVo;
 import com.ddmc.service.dto.refund.AdminRefundQuery;
 import com.ddmc.service.dto.refund.OrderBatchInfoRow;
+import com.ddmc.service.dto.refund.RefundProofFileVo;
 import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
+import com.ddmc.service.mapper.DdProductStockLogMapper;
 import com.ddmc.service.mapper.DdRefundMapper;
 import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
@@ -21,7 +23,9 @@ import com.ddmc.service.service.IDdStockService;
 import com.ddmc.service.service.IRefundManageService;
 import com.ddmc.service.support.OrderConstants;
 import com.ddmc.service.support.RefundConstants;
+import com.ddmc.service.support.RefundProofStorage;
 import com.ddmc.service.support.RefundRuleSupport;
+import com.ddmc.service.support.StockReturnLockSupport;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
@@ -62,6 +66,12 @@ public class RefundManageServiceImpl implements IRefundManageService {
     private DdDeliveryBatchOrderMapper ddDeliveryBatchOrderMapper;
     @Resource
     private IDdStockService ddStockService;
+    @Resource
+    private DdProductStockLogMapper ddProductStockLogMapper;
+    @Resource
+    private RefundProofStorage refundProofStorage;
+    @Resource
+    private StockReturnLockSupport stockReturnLockSupport;
 
     // ==================== 列表与详情 ====================
 
@@ -88,9 +98,9 @@ public class RefundManageServiceImpl implements IRefundManageService {
             vo.setBatchId(batchInfo == null ? null : batchInfo.getBatchId());
             vo.setBatchStatus(batchInfo == null ? null : batchInfo.getBatchStatus());
             vo.setCanExecuteRefund(RefundRuleSupport.canExecuteRefund(vo.getStatus(), vo.getOrderStatus(),
-                    vo.getPayStatus(), vo.getBatchStatus()));
+                    vo.getPayStatus(), batchInfo));
             vo.setExecuteBlockReason(RefundRuleSupport.resolveExecuteBlockReason(vo.getStatus(),
-                    vo.getOrderStatus(), vo.getPayStatus(), vo.getBatchStatus()));
+                    vo.getOrderStatus(), vo.getPayStatus(), batchInfo));
         }
         return list;
     }
@@ -117,10 +127,32 @@ public class RefundManageServiceImpl implements IRefundManageService {
             detail.setBatchReceiveTime(batchInfo.getReceiveTime());
         }
         detail.setCanExecuteRefund(RefundRuleSupport.canExecuteRefund(detail.getStatus(), detail.getOrderStatus(),
-                detail.getPayStatus(), detail.getBatchStatus()));
+                detail.getPayStatus(), batchInfo));
         detail.setExecuteBlockReason(RefundRuleSupport.resolveExecuteBlockReason(detail.getStatus(),
-                detail.getOrderStatus(), detail.getPayStatus(), detail.getBatchStatus()));
+                detail.getOrderStatus(), detail.getPayStatus(), batchInfo));
         return detail;
+    }
+
+    @Override
+    public RefundProofFileVo loadRefundProof(Long refundId, String path) {
+        if (refundId == null) {
+            throw new BusinessException("退款记录ID不能为空");
+        }
+        DdRefund refund = ddRefundMapper.selectById(refundId);
+        if (refund == null) {
+            throw new BusinessException("退款记录不存在");
+        }
+        List<String> proofPaths = parseProofPaths(refund.getImageUrls());
+        String targetPath = path == null ? null : path.trim();
+        if (targetPath == null || targetPath.isEmpty() || !proofPaths.contains(targetPath)) {
+            throw new BusinessException("凭证图片不存在或无权查看");
+        }
+        // 校验图片归属该退款记录对应消费者（路径前缀必须为 refund-proof/{userId}/）并安全读取
+        byte[] content = refundProofStorage.loadProof(targetPath, refund.getUserId());
+        RefundProofFileVo vo = new RefundProofFileVo();
+        vo.setContent(content);
+        vo.setContentType(refundProofStorage.contentType(targetPath));
+        return vo;
     }
 
     // ==================== 审核 ====================
@@ -224,9 +256,11 @@ public class RefundManageServiceImpl implements IRefundManageService {
         if (refund == null || !Objects.equals(refund.getOrderId(), order.getId())) {
             throw new BusinessException("退款申请不存在");
         }
-        // 已成功退款的重复请求幂等返回原退款结果，不重复增加退款金额、不重复生成库存流水
+        // 已成功退款的重复请求幂等返回原退款结果，不重复增加退款金额、不重复生成库存流水；
+        // 库存返还情况根据真实历史库存流水（类型6退款返还 + 退款单号）判定，不固定返回false
         if (RefundConstants.isRefunded(refund.getStatus())) {
-            return buildExecuteResult(refund, order, false, true, "该退款申请已完成退款，请勿重复操作");
+            boolean stockReturned = ddProductStockLogMapper.countRefundReturnLog(order.getId(), refund.getRefundNo()) > 0;
+            return buildExecuteResult(refund, order, stockReturned, true, "该退款申请已完成退款，请勿重复操作");
         }
         if (!RefundConstants.isApproved(refund.getStatus())) {
             throw new BusinessException("仅审核通过的退款申请可执行退款");
@@ -244,15 +278,18 @@ public class RefundManageServiceImpl implements IRefundManageService {
         if (refundAmount != refundable) {
             throw new BusinessException("本阶段仅支持整单全额退款，退款金额与订单可退金额不一致");
         }
+        // 批次信息：selectOrderBatchInfos 采用 LEFT JOIN，batchInfo==null 表示确实未分配批次，
+        // batchInfo 存在但 batchStatus 为空表示存在关联记录但批次缺失/已删除（关联数据异常）
         OrderBatchInfoRow batchInfo = loadBatchInfoMap(Collections.singletonList(order.getId())).get(order.getId());
-        Integer batchStatus = batchInfo == null ? null : batchInfo.getBatchStatus();
+        if (RefundRuleSupport.isBatchRelationAnomaly(batchInfo)) {
+            throw new BusinessException(RefundRuleSupport.BATCH_RELATION_ANOMALY_MSG);
+        }
         String blockReason = RefundRuleSupport.resolveExecuteBlockReason(refund.getStatus(), order.getOrderStatus(),
-                order.getPayStatus(), batchStatus);
+                order.getPayStatus(), batchInfo);
         if (blockReason != null) {
             throw new BusinessException(blockReason);
         }
-        boolean stockReturn = RefundRuleSupport.shouldReturnStock(order.getOrderStatus(),
-                batchInfo == null ? null : batchInfo.getBatchId());
+        boolean stockReturn = RefundRuleSupport.shouldReturnStock(order.getOrderStatus(), batchInfo);
         List<DdOrderItem> items = ddOrderItemMapper.selectList(Wrappers.<DdOrderItem>lambdaQuery()
                 .eq(DdOrderItem::getOrderId, order.getId())
                 .orderByAsc(DdOrderItem::getId));
@@ -289,12 +326,17 @@ public class RefundManageServiceImpl implements IRefundManageService {
             throw new BusinessException("订单状态已变更，退款失败，请刷新后重试");
         }
         // 3. 按履约情况处理库存：仅待配送且未分配配送批次时按订单明细返还真实库存（类型6退款返还，后台操作人）
+        // 统一锁顺序：订单 -> 退款记录 -> 全部SPU(升序) -> 全部SKU(升序) -> 全部库存记录(升序)，复用取消订单库存返还加锁逻辑
         if (stockReturn) {
-            String remark = "售后退款返还，退款单号：" + refund.getRefundNo();
             for (DdOrderItem item : items) {
                 if (item.getSkuId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
                     throw new BusinessException("订单明细数据异常，无法返还库存，退款已取消");
                 }
+            }
+            stockReturnLockSupport.lockProductRowsForReturn(items);
+            List<DdOrderItem> sortedItems = stockReturnLockSupport.sortItemsForReturn(items);
+            String remark = "售后退款返还，退款单号：" + refund.getRefundNo();
+            for (DdOrderItem item : sortedItems) {
                 ddStockService.applyStockChange(item.getSkuId(), RefundConstants.STOCK_CHANGE_REFUND_RETURN,
                         item.getQuantity(), order.getId(), remark, operatorId, RefundConstants.OPERATOR_TYPE_ADMIN);
             }

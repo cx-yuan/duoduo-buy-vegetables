@@ -395,7 +395,7 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
             if (RefundConstants.isApproved(latestRefund.getStatus())) {
                 OrderBatchInfoRow batchInfo = loadOrderBatchInfo(order.getId());
                 vo.setRefundWaitReason(RefundRuleSupport.resolveWaitReason(latestRefund.getStatus(),
-                        order.getOrderStatus(), order.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+                        order.getOrderStatus(), order.getPayStatus(), batchInfo));
             }
         }
         vo.setRemark(order.getRemark());

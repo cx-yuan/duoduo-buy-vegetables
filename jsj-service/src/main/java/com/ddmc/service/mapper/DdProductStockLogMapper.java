@@ -27,4 +27,9 @@ public interface DdProductStockLogMapper extends BaseMapper<DdProductStockLog> {
      */
     List<StockLogListVo> selectStockLogList(@Param("query") StockLogQuery query);
 
+    /**
+     * 统计订单指定退款单号的退款返还流水数量（类型6，用于重复退款请求返回真实历史库存返还结果）
+     */
+    int countRefundReturnLog(@Param("orderId") Long orderId, @Param("refundNo") String refundNo);
+
 }

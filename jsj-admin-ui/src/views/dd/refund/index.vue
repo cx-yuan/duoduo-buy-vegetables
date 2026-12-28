@@ -172,7 +172,7 @@
     />
 
     <!-- 退款详情抽屉 -->
-    <el-drawer title="退款详情" v-model="detailOpen" size="820px" append-to-body class="dd-refund-drawer" @closed="clearProofUrls">
+    <el-drawer title="退款详情" v-model="detailOpen" size="820px" append-to-body class="dd-refund-drawer" @closed="handleDetailClosed">
       <div v-loading="detailLoading" class="detail-body">
         <template v-if="detail.refundId">
           <div class="detail-section-title">退款申请信息</div>
@@ -424,9 +424,13 @@ const detailOpen = ref<boolean>(false)
 const detailLoading = ref<boolean>(false)
 const detail = ref<AdminRefundDetailVo>({})
 const executingId = ref<string>('')
+// 详情请求序号：快速切换不同退款记录时丢弃旧响应，避免旧详情/旧凭证覆盖当前详情
+let detailReqSeq = 0
 
 const proofList = ref<{ path: string; url: string; loading: boolean }[]>([])
 const proofPreviewUrls = computed(() => proofList.value.map(item => item.url).filter(url => !!url))
+// 凭证图片请求序号：切换详情/关闭抽屉后旧请求响应直接丢弃，避免旧退款记录的凭证覆盖当前详情
+let proofLoadSeq = 0
 
 const auditOpen = ref<boolean>(false)
 const auditSubmitting = ref<boolean>(false)
@@ -543,7 +547,15 @@ function resetQuery() {
 
 // ==================== 详情与凭证 ====================
 
+function handleDetailClosed() {
+  // 关闭详情抽屉：使进行中的详情请求与凭证请求全部失效并释放 Blob URL
+  detailReqSeq++
+  clearProofUrls()
+}
+
 function clearProofUrls() {
+  // 使进行中的凭证请求失效，并释放已创建的 Blob URL
+  proofLoadSeq++
   proofList.value.forEach(item => {
     if (item.url) {
       try { URL.revokeObjectURL(item.url) } catch (e) { /* ignore */ }
@@ -552,25 +564,32 @@ function clearProofUrls() {
   proofList.value = []
 }
 
-function loadProofImages(paths: string[]) {
+function loadProofImages(refundId: string, paths: string[]) {
   clearProofUrls()
-  if (!paths || paths.length === 0) return
+  if (!refundId || !paths || paths.length === 0) return
+  const seq = proofLoadSeq
   const list = paths.map(path => ({ path, url: '', loading: true }))
   proofList.value = list
   paths.forEach((path, index) => {
-    getRefundProofBlob(path).then((blob: any) => {
+    getRefundProofBlob(refundId, path).then((blob: any) => {
       if (!blob || !(blob instanceof Blob)) {
         throw new Error('凭证加载失败')
       }
       const url = URL.createObjectURL(blob)
+      // 详情已切换/关闭：立即释放 Blob URL，不覆盖当前详情凭证
+      if (seq !== proofLoadSeq) {
+        try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ }
+        return
+      }
       const target = proofList.value[index]
       if (!target || target.path !== path) {
-        URL.revokeObjectURL(url)
+        try { URL.revokeObjectURL(url) } catch (e) { /* ignore */ }
         return
       }
       target.url = url
       target.loading = false
     }).catch(() => {
+      if (seq !== proofLoadSeq) return
       const target = proofList.value[index]
       if (target && target.path === path) {
         target.loading = false
@@ -585,23 +604,31 @@ function openDetail(row: AdminRefundListVo | AdminRefundDetailVo) {
   detailOpen.value = true
   detailLoading.value = true
   detail.value = {}
+  clearProofUrls()
+  const seq = ++detailReqSeq
   getAdminRefund(refundId).then(response => {
+    if (seq !== detailReqSeq) return
     const data = response.data || {}
     detail.value = data
-    loadProofImages(data.imageUrls || [])
+    loadProofImages(refundId, data.imageUrls || [])
   }).catch(() => {
     // 请求异常已由全局拦截器提示
   }).finally(() => {
-    detailLoading.value = false
+    if (seq === detailReqSeq) {
+      detailLoading.value = false
+    }
   })
 }
 
 function refreshDetailIfOpen(refundId: string) {
   if (detailOpen.value && detail.value.refundId === refundId) {
+    const seq = ++detailReqSeq
     getAdminRefund(refundId).then(response => {
+      // 响应返回时再次确认当前详情仍为该退款记录，避免覆盖已切换的详情
+      if (seq !== detailReqSeq || !detailOpen.value || detail.value.refundId !== refundId) return
       const data = response.data || {}
       detail.value = data
-      loadProofImages(data.imageUrls || [])
+      loadProofImages(refundId, data.imageUrls || [])
     }).catch(() => {
       // ignore
     })
@@ -713,7 +740,7 @@ function orderStatusText(status: any) {
 }
 
 onBeforeUnmount(() => {
-  clearProofUrls()
+  handleDetailClosed()
 })
 
 searchConsumers('')

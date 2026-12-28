@@ -236,8 +236,7 @@ public class RefundServiceImpl implements IRefundService {
                     row.setTotalQuantity(order.getTotalQuantity());
                     OrderBatchInfoRow batchInfo = batchMap.get(order.getId());
                     row.setWaitReason(RefundRuleSupport.resolveWaitReason(refund.getStatus(),
-                            order.getOrderStatus(), order.getPayStatus(),
-                            batchInfo == null ? null : batchInfo.getBatchStatus()));
+                            order.getOrderStatus(), order.getPayStatus(), batchInfo));
                 }
                 row.setItems(itemMap.getOrDefault(refund.getOrderId(), new ArrayList<>()));
                 rows.add(row);
@@ -290,7 +289,7 @@ public class RefundServiceImpl implements IRefundService {
             vo.setTotalQuantity(order.getTotalQuantity());
             OrderBatchInfoRow batchInfo = loadBatchInfoMap(Collections.singletonList(order.getId())).get(order.getId());
             vo.setWaitReason(RefundRuleSupport.resolveWaitReason(refund.getStatus(), order.getOrderStatus(),
-                    order.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+                    order.getPayStatus(), batchInfo));
             long paid = safeAmount(order.getPaidAmountCent());
             long refunded = safeAmount(order.getRefundAmountCent());
             boolean hasActive = ddRefundMapper.selectActiveByOrderId(order.getId()) != null;

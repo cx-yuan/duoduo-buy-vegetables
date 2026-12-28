@@ -28,6 +28,11 @@ public interface IRefundManageService {
     AdminRefundDetailVo selectRefundDetail(Long refundId);
 
     /**
+     * 受控读取退款凭证图片：校验退款记录存在、图片属于该退款记录及对应消费者后返回文件内容
+     */
+    com.ddmc.service.dto.refund.RefundProofFileVo loadRefundProof(Long refundId, String path);
+
+    /**
      * 审核退款申请（仅待审核可审核；拒绝必须填写原因；审核通过不执行退款）
      */
     AdminRefundAuditResultVo auditRefund(AdminRefundAuditCommand command);

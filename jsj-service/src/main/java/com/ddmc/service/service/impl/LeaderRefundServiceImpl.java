@@ -77,7 +77,7 @@ public class LeaderRefundServiceImpl implements ILeaderRefundService {
             vo.setItems(itemMap.getOrDefault(vo.getOrderId(), new ArrayList<>()));
             OrderBatchInfoRow batchInfo = batchMap.get(vo.getOrderId());
             vo.setWaitReason(RefundRuleSupport.resolveWaitReason(vo.getStatus(), vo.getOrderStatus(),
-                    vo.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+                    vo.getPayStatus(), batchInfo));
         }
         return list;
     }
@@ -99,7 +99,7 @@ public class LeaderRefundServiceImpl implements ILeaderRefundService {
         OrderBatchInfoRow batchInfo = loadBatchInfoMap(Collections.singletonList(detail.getOrderId()))
                 .get(detail.getOrderId());
         detail.setWaitReason(RefundRuleSupport.resolveWaitReason(detail.getStatus(), detail.getOrderStatus(),
-                detail.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+                detail.getPayStatus(), batchInfo));
         return detail;
     }
 

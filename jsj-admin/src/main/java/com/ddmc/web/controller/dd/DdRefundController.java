@@ -21,8 +21,8 @@ import com.ddmc.service.dto.refund.AdminRefundAuditCommand;
 import com.ddmc.service.dto.refund.AdminRefundDetailVo;
 import com.ddmc.service.dto.refund.AdminRefundListVo;
 import com.ddmc.service.dto.refund.AdminRefundQuery;
+import com.ddmc.service.dto.refund.RefundProofFileVo;
 import com.ddmc.service.service.IRefundManageService;
-import com.ddmc.service.support.RefundProofStorage;
 
 /**
  * 后台售后退款管理（平台管理员，A14）
@@ -35,9 +35,6 @@ public class DdRefundController extends BaseController
 {
     @Resource
     private IRefundManageService refundManageService;
-
-    @Resource
-    private RefundProofStorage refundProofStorage;
 
     /**
      * 分页查询退款申请列表（退款单号/订单编号/消费者/自提点/退款状态/申请时间范围）
@@ -92,16 +89,19 @@ public class DdRefundController extends BaseController
 
     /**
      * 受控预览消费者售后凭证图片（需登录且有退款查询权限，凭证不作为公开静态资源）
+     * 必须同时传入退款记录ID与图片路径，服务端校验退款记录存在、图片属于该退款记录及对应消费者
      */
     @PreAuthorize("@ss.hasPermi('dd:refund:query')")
     @GetMapping("/proof")
-    public ResponseEntity<byte[]> proof(@RequestParam("path") String path)
+    public ResponseEntity<byte[]> proof(@RequestParam("refundId") Long refundId,
+                                        @RequestParam("path") String path)
     {
-        byte[] content = refundProofStorage.loadProof(path, null);
-        MediaType mediaType = MediaType.parseMediaType(refundProofStorage.contentType(path));
+        RefundProofFileVo file = refundManageService.loadRefundProof(refundId, path);
+        MediaType mediaType = MediaType.parseMediaType(
+                file.getContentType() == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : file.getContentType());
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .header("Cache-Control", "no-store")
-                .body(content);
+                .body(file.getContent());
     }
 }

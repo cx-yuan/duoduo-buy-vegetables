@@ -61,6 +61,7 @@ import com.ddmc.service.support.MoneySupport;
 import com.ddmc.service.support.OrderConstants;
 import com.ddmc.service.support.RefundConstants;
 import com.ddmc.service.support.RefundRuleSupport;
+import com.ddmc.service.support.StockReturnLockSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -171,6 +172,8 @@ public class OrderServiceImpl implements IOrderService {
     private IDdProductSpecValueService ddProductSpecValueService;
     @Resource
     private IDdProductImageService ddProductImageService;
+    @Resource
+    private StockReturnLockSupport stockReturnLockSupport;
 
     // ==================== 订单确认预览 ====================
 
@@ -824,7 +827,7 @@ public class OrderServiceImpl implements IOrderService {
             throw new BusinessException("订单明细不存在，无法取消");
         }
         // 统一锁顺序：SPU(升序) -> SKU(升序) -> 库存(升序)，避免与下单/库存操作死锁
-        lockProductRowsForReturn(items);
+        stockReturnLockSupport.lockProductRowsForReturn(items);
         // 按原订单明细准确返还SKU库存，写入类型5流水（消费者身份）；超过库存上限时抛出异常整体回滚，禁止截断返还
         List<DdOrderItem> sortedItems = new ArrayList<>(items);
         sortedItems.sort(Comparator
@@ -1150,35 +1153,6 @@ public class OrderServiceImpl implements IOrderService {
     /**
      * 取消订单返还库存前按稳定顺序锁定 SPU -> SKU -> 库存
      */
-    private void lockProductRowsForReturn(List<DdOrderItem> items) {
-        Set<Long> spuIds = new TreeSet<>();
-        Set<Long> skuIds = new TreeSet<>();
-        for (DdOrderItem item : items) {
-            if (item.getSkuId() == null) {
-                continue;
-            }
-            skuIds.add(item.getSkuId());
-            if (item.getSpuId() != null) {
-                spuIds.add(item.getSpuId());
-            }
-        }
-        for (Long spuId : spuIds) {
-            if (ddProductSpuMapper.lockById(spuId) == null) {
-                throw new BusinessException("商品不存在或已删除，无法返还库存，请联系管理员");
-            }
-        }
-        for (Long skuId : skuIds) {
-            if (ddProductSkuMapper.lockById(skuId) == null) {
-                throw new BusinessException("商品规格不存在或已删除，无法返还库存，请联系管理员");
-            }
-        }
-        for (Long skuId : skuIds) {
-            if (ddProductStockMapper.lockBySkuId(skuId) == null) {
-                throw new BusinessException("商品库存记录不存在，无法返还库存，请联系管理员");
-            }
-        }
-    }
-
     private List<DdOrderItem> loadOrderItems(Long orderId) {
         if (orderId == null) {
             return new ArrayList<>();
@@ -1278,7 +1252,7 @@ public class OrderServiceImpl implements IOrderService {
         if (latestRefund != null && RefundConstants.isApproved(latestRefund.getStatus())) {
             OrderBatchInfoRow batchInfo = loadOrderBatchInfo(order.getId());
             vo.setRefundWaitReason(RefundRuleSupport.resolveWaitReason(latestRefund.getStatus(),
-                    order.getOrderStatus(), order.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+                    order.getOrderStatus(), order.getPayStatus(), batchInfo));
         }
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());

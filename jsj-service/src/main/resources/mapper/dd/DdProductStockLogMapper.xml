@@ -67,4 +67,15 @@
         ORDER BY l.create_time DESC, l.id DESC
     </select>
 
+
+    <!-- 统计订单指定退款单号的退款返还流水数量（类型6） -->
+    <select id="countRefundReturnLog" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_product_stock_log
+        WHERE order_id = #{orderId}
+          AND change_type = 6
+          AND is_delete = 0
+          AND remark LIKE CONCAT('%', #{refundNo}, '%')
+    </select>
+
 </mapper>

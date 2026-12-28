@@ -49,12 +49,12 @@ export function executeRefund(refundId: string): Promise<AjaxResult<AdminRefundE
   })
 }
 
-// 受控预览售后凭证图片（需登录且具备退款查询权限，返回 Blob）
-export function getRefundProofBlob(path: string): Promise<Blob> {
+// 受控预览售后凭证图片（需登录且具备退款查询权限；必须同时传入退款记录ID与图片路径，后端校验归属）
+export function getRefundProofBlob(refundId: string, path: string): Promise<Blob> {
   return request({
     url: '/dd/refund/proof',
     method: 'get',
-    params: { path },
+    params: { refundId, path },
     responseType: 'blob'
   }) as Promise<Blob>
 }
