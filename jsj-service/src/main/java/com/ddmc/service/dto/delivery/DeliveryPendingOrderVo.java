@@ -42,4 +42,7 @@ public class DeliveryPendingOrderVo {
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     private Date createTime;
+
+    /** 是否存在待审核/审核通过的退款申请（存在时不得加入配送批次） */
+    private Boolean hasActiveRefund;
 }

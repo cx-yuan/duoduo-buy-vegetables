@@ -16,7 +16,10 @@
     { "path": "pages/order/pay", "style": { "navigationBarTitleText": "模拟支付" } },
     { "path": "pages/order/pay-result", "style": { "navigationBarTitleText": "支付结果" } },
     { "path": "pages/order/list", "style": { "navigationBarTitleText": "我的订单", "enablePullDownRefresh": true } },
-    { "path": "pages/order/detail", "style": { "navigationBarTitleText": "订单详情" } }
+    { "path": "pages/order/detail", "style": { "navigationBarTitleText": "订单详情" } },
+    { "path": "pages/refund/apply", "style": { "navigationBarTitleText": "申请售后" } },
+    { "path": "pages/refund/list", "style": { "navigationBarTitleText": "我的售后", "enablePullDownRefresh": true } },
+    { "path": "pages/refund/detail", "style": { "navigationBarTitleText": "退款详情" } }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

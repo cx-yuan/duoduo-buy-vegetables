@@ -54,6 +54,15 @@
         </view>
       </view>
 
+      <!-- 我的售后入口 -->
+      <view class="quick-entry service-entry" @click="goRefund">
+        <view class="quick-entry-main">
+          <text class="quick-entry-title">我的售后</text>
+          <text class="quick-entry-desc">退款申请与退款进度</text>
+        </view>
+        <text class="quick-entry-arrow">›</text>
+      </view>
+
       <!-- 2. 商品搜索框 -->
       <view class="search-bar">
         <input
@@ -336,6 +345,10 @@ const goOrder = () => {
   uni.navigateTo({ url: '/pages/order/list' })
 }
 
+const goRefund = () => {
+  uni.navigateTo({ url: '/pages/refund/list' })
+}
+
 const goCart = () => {
   uni.navigateTo({ url: '/pages/cart/index' })
 }
@@ -511,6 +524,10 @@ onPullDownRefresh(async () => {
 .quick-entry-row {
   display: flex;
   gap: 14rpx;
+  margin-bottom: 20rpx;
+}
+
+.service-entry {
   margin-bottom: 20rpx;
 }
 

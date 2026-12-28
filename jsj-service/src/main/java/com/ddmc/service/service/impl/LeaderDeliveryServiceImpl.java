@@ -12,6 +12,7 @@ import com.ddmc.service.dto.delivery.LeaderOrderDetailVo;
 import com.ddmc.service.dto.delivery.LeaderOrderListQuery;
 import com.ddmc.service.dto.delivery.LeaderOrderListVo;
 import com.ddmc.service.dto.order.OrderDetailVo;
+import com.ddmc.service.dto.refund.OrderBatchInfoRow;
 import com.ddmc.service.dto.order.OrderItemVo;
 import com.ddmc.service.mapper.DdDeliveryBatchMapper;
 import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
@@ -19,6 +20,7 @@ import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
 import com.ddmc.service.mapper.DdPickupPointMapper;
 import com.ddmc.service.mapper.DdPickupVerifyLogMapper;
+import com.ddmc.service.mapper.DdRefundMapper;
 import com.ddmc.service.mapper.UserMapper;
 import com.ddmc.service.mapper.UserSensitiveInfoMapper;
 import com.ddmc.service.model.DdDeliveryBatch;
@@ -28,12 +30,15 @@ import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
 import com.ddmc.service.model.DdPickupPoint;
 import com.ddmc.service.model.DdPickupVerifyLog;
+import com.ddmc.service.model.DdRefund;
 import com.ddmc.service.model.User;
 import com.ddmc.service.model.UserSensitiveInfo;
 import com.ddmc.service.service.ILeaderDeliveryService;
 import com.ddmc.service.service.ILeaderManageService;
 import com.ddmc.service.support.OrderConstants;
 import com.ddmc.service.support.PickupCodeSupport;
+import com.ddmc.service.support.RefundConstants;
+import com.ddmc.service.support.RefundRuleSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -46,6 +51,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -86,6 +92,8 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
     private DdOrderItemMapper ddOrderItemMapper;
     @Resource
     private DdPickupVerifyLogMapper ddPickupVerifyLogMapper;
+    @Resource
+    private DdRefundMapper ddRefundMapper;
     @Resource
     private DdPickupPointMapper ddPickupPointMapper;
     @Resource
@@ -378,6 +386,18 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
                 .last("limit 1"));
         vo.setVerified(verifyLog != null);
         vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
+        // 关联最新售后状态（团长订单详情展示关联售后进度）
+        DdRefund latestRefund = ddRefundMapper.selectLatestByOrderId(order.getId());
+        if (latestRefund != null) {
+            vo.setRefundId(latestRefund.getId());
+            vo.setRefundNo(latestRefund.getRefundNo());
+            vo.setRefundStatus(latestRefund.getStatus());
+            if (RefundConstants.isApproved(latestRefund.getStatus())) {
+                OrderBatchInfoRow batchInfo = loadOrderBatchInfo(order.getId());
+                vo.setRefundWaitReason(RefundRuleSupport.resolveWaitReason(latestRefund.getStatus(),
+                        order.getOrderStatus(), order.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+            }
+        }
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());
@@ -421,6 +441,14 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
             throw new BusinessException(fieldLabel + "不是有效日期");
         }
         return text;
+    }
+
+    private OrderBatchInfoRow loadOrderBatchInfo(Long orderId) {
+        if (orderId == null) {
+            return null;
+        }
+        List<OrderBatchInfoRow> rows = ddDeliveryBatchOrderMapper.selectOrderBatchInfos(Collections.singletonList(orderId));
+        return rows == null || rows.isEmpty() ? null : rows.get(0);
     }
 
     private String formatPickupDate(Date date) {

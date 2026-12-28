@@ -66,6 +66,12 @@ export interface AdminOrderDetailInner {
   pickupCode?: string
   verified?: boolean
   verifyTime?: string
+  refundId?: string
+  refundNo?: string
+  refundStatus?: number
+  canApplyRefund?: boolean
+  refundApplyBlockReason?: string
+  refundWaitReason?: string
   remark?: string
   cancelReason?: string
   payTime?: string

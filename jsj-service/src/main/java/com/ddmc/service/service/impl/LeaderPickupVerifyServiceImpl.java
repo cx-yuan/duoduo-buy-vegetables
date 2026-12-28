@@ -15,6 +15,7 @@ import com.ddmc.service.dto.verify.PickupVerifyOrderVo;
 import com.ddmc.service.dto.verify.PickupVerifyResultVo;
 import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdDeliveryFeedbackMapper;
+import com.ddmc.service.mapper.DdRefundMapper;
 import com.ddmc.service.mapper.DdLeaderMapper;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
@@ -27,6 +28,7 @@ import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
 import com.ddmc.service.model.DdPickupPoint;
 import com.ddmc.service.model.DdPickupVerifyLog;
+import com.ddmc.service.model.DdRefund;
 import com.ddmc.service.model.User;
 import com.ddmc.service.model.UserSensitiveInfo;
 import com.ddmc.service.redis.RedisCache;
@@ -52,6 +54,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -96,6 +99,8 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     private DdDeliveryBatchOrderMapper ddDeliveryBatchOrderMapper;
     @Resource
     private DdDeliveryFeedbackMapper ddDeliveryFeedbackMapper;
+    @Resource
+    private DdRefundMapper ddRefundMapper;
     @Resource
     private DdOrderMapper ddOrderMapper;
     @Resource
@@ -142,6 +147,10 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
         }
         if (ddOrderMapper.countReceivedBatchByOrderId(order.getId()) <= 0) {
             throw new BusinessException("订单关联配送批次尚未确认收货，暂不可核销");
+        }
+        // 存在待审核/审核通过的退款申请时暂停核销（退款申请被拒绝后恢复）
+        if (ddRefundMapper.selectActiveByOrderId(order.getId()) != null) {
+            throw new BusinessException("该订单存在待处理的退款申请，暂不可核销");
         }
         return buildVerifyOrderVo(order);
     }
@@ -193,6 +202,10 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
         }
         if (!OrderConstants.isPaid(order.getPayStatus())) {
             throw new BusinessException("订单未支付，不可核销");
+        }
+        // 存在待审核/审核通过的退款申请时暂停核销（已持有订单行锁，与退款申请/审核/执行串行）
+        if (ddRefundMapper.selectActiveByOrderId(order.getId()) != null) {
+            throw new BusinessException("该订单存在待处理的退款申请，暂不可核销");
         }
         // 重复核销幂等：返回原核销时间与原核销团长，不重复生成记录、不覆盖原核销人
         if (OrderConstants.isCompleted(order.getOrderStatus())) {

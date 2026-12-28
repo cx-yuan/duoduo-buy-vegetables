@@ -16,6 +16,7 @@ import com.ddmc.service.mapper.DdDeliveryBatchMapper;
 import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
 import com.ddmc.service.mapper.DdPickupPointMapper;
+import com.ddmc.service.mapper.DdRefundMapper;
 import com.ddmc.service.model.DdDeliveryBatch;
 import com.ddmc.service.model.DdDeliveryBatchOrder;
 import com.ddmc.service.model.DdOrder;
@@ -77,6 +78,8 @@ public class DeliveryManageServiceImpl implements IDeliveryManageService {
     private DdOrderMapper ddOrderMapper;
     @Resource
     private DdPickupPointMapper ddPickupPointMapper;
+    @Resource
+    private DdRefundMapper ddRefundMapper;
 
     // ==================== 待配送订单汇总 ====================
 
@@ -187,6 +190,15 @@ public class DeliveryManageServiceImpl implements IDeliveryManageService {
             if (!OrderConstants.canJoinDeliveryBatch(order.getOrderStatus(), order.getPayStatus())) {
                 throw new BusinessException("订单" + order.getOrderNo() + "当前不满足待配送条件，请刷新后重试");
             }
+        }
+
+        // 2.1 存在待审核/审核通过退款申请的订单不得继续加入新的配送批次（订单行锁串行化同一订单退款申请）
+        List<Long> activeRefundOrderIds = ddRefundMapper.selectActiveOrderIds(orderIds);
+        if (activeRefundOrderIds != null && !activeRefundOrderIds.isEmpty()) {
+            Long blockedOrderId = activeRefundOrderIds.get(0);
+            DdOrder blockedOrder = orderMap.get(blockedOrderId);
+            String blockedNo = blockedOrder == null ? String.valueOf(blockedOrderId) : blockedOrder.getOrderNo();
+            throw new BusinessException("订单" + blockedNo + "存在待处理的退款申请，不能加入配送批次，请刷新后重试");
         }
 
         // 3. 同一订单只能加入一个配送批次（与 uk_delivery_order 唯一索引语义一致，包含历史逻辑删除记录）

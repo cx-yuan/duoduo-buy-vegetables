@@ -348,10 +348,16 @@
           row-key="orderId"
           @selection-change="handleOrderSelectionChange"
         >
-          <el-table-column type="selection" width="46" align="center" />
+          <el-table-column type="selection" width="46" align="center" :selectable="isOrderSelectable" />
           <el-table-column prop="orderNo" label="订单编号" min-width="180" show-overflow-tooltip />
           <el-table-column prop="consumerNickname" label="消费者" min-width="100" show-overflow-tooltip>
             <template #default="scope">{{ scope.row.consumerNickname || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="售后标记" width="110" align="center">
+            <template #default="scope">
+              <el-tag v-if="scope.row.hasActiveRefund" type="warning" size="small">退款处理中</el-tag>
+              <span v-else class="sub-text">—</span>
+            </template>
           </el-table-column>
           <el-table-column prop="totalQuantity" label="商品件数" width="85" align="right" />
           <el-table-column label="实付金额" width="110" align="right">
@@ -366,7 +372,7 @@
           </el-table-column>
         </el-table>
         <div class="dialog-tip">
-          同一批次中的订单必须属于同一自提点、同一提货日期；创建后订单仍为待配送状态，确认发货后才进入配送中；同一订单只能加入一个配送批次。
+          同一批次中的订单必须属于同一自提点、同一提货日期；创建后订单仍为待配送状态，确认发货后才进入配送中；同一订单只能加入一个配送批次；存在待审核或审核通过退款申请的订单不可加入配送批次。
         </div>
       </div>
       <template #footer>
@@ -553,21 +559,26 @@ function openCreateDialog(row: DeliveryPendingGroupVo) {
     const data: DeliveryPendingGroupDetailVo = response.data || {}
     createDetail.value = data
     const orders = data.orders || []
-    // 默认全选该分组下的全部待配送订单，管理员可取消部分订单
+    // 默认全选该分组下可加入批次的待配送订单（存在进行中退款申请的订单不可选），管理员可取消部分订单
     nextTick(() => {
       const table = createOrderTableRef.value
+      const selectableOrders = orders.filter(order => !order.hasActiveRefund)
       if (table) {
-        orders.forEach(order => {
+        selectableOrders.forEach(order => {
           table.toggleRowSelection(order, true)
         })
       }
-      selectedOrderIds.value = orders.map(order => order.orderId as string).filter(id => !!id)
+      selectedOrderIds.value = selectableOrders.map(order => order.orderId as string).filter(id => !!id)
     })
   }).catch(() => {
     createOpen.value = false
   }).finally(() => {
     createDetailLoading.value = false
   })
+}
+
+function isOrderSelectable(row: any) {
+  return !row || !row.hasActiveRefund
 }
 
 function handleOrderSelectionChange(selection: any[]) {

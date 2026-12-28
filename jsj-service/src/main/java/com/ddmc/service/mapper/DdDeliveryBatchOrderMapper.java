@@ -35,4 +35,9 @@ public interface DdDeliveryBatchOrderMapper extends BaseMapper<DdDeliveryBatchOr
      */
     Long selectBatchIdByOrderId(@Param("orderId") Long orderId);
 
+    /**
+     * 批量查询订单所属配送批次信息（退款执行前判断批次是否确认收货）
+     */
+    List<com.ddmc.service.dto.refund.OrderBatchInfoRow> selectOrderBatchInfos(@Param("orderIds") List<Long> orderIds);
+
 }

@@ -112,9 +112,23 @@
             </template>
             <template v-else-if="Number(order.orderStatus) === 3">
               <view class="action-btn plain" @click="goDetail(order)">查看详情</view>
-              <view class="action-btn primary" @click="goDetail(order)">查看提货信息</view>
+              <view class="action-btn plain" v-if="hasRefundRecord(order)" @click="goRefundDetail(order)">查看退款进度</view>
+              <view
+                class="action-btn primary"
+                v-if="canApplyRefund(order) && !isActiveRefund(order)"
+                @click="goRefundApply(order)"
+              >{{ Number(order.refundStatus) === 2 ? '重新申请售后' : '申请售后' }}</view>
+              <view class="action-btn primary" v-if="!isActiveRefund(order)" @click="goDetail(order)">查看提货信息</view>
             </template>
-            <view v-else class="action-btn plain" @click="goDetail(order)">查看详情</view>
+            <template v-else>
+              <view class="action-btn plain" @click="goDetail(order)">查看详情</view>
+              <view class="action-btn plain" v-if="hasRefundRecord(order)" @click="goRefundDetail(order)">查看退款进度</view>
+              <view
+                class="action-btn primary"
+                v-if="canApplyRefund(order) && !isActiveRefund(order)"
+                @click="goRefundApply(order)"
+              >{{ Number(order.refundStatus) === 2 ? '重新申请售后' : '申请售后' }}</view>
+            </template>
           </view>
         </view>
 
@@ -144,6 +158,7 @@ import {
   resolvePendingOrderDisplay,
   resolvePendingOrderUserId
 } from '@/utils/order'
+import { isActiveRefundStatus } from '@/utils/refund'
 
 const PAGE_SIZE = 10
 const tabs = [
@@ -282,6 +297,24 @@ const handleCancel = (order) => {
       }
     }
   })
+}
+
+const hasRefundRecord = (order) => {
+  return !!order && order.refundId !== undefined && order.refundId !== null && order.refundId !== ''
+}
+const canApplyRefund = (order) => {
+  return !!order && order.canApplyRefund === true
+}
+const isActiveRefund = (order) => {
+  return !!order && isActiveRefundStatus(order.refundStatus)
+}
+const goRefundApply = (order) => {
+  if (!order || !order.orderId) return
+  uni.navigateTo({ url: '/pages/refund/apply?orderId=' + order.orderId })
+}
+const goRefundDetail = (order) => {
+  if (!order || !order.refundId) return
+  uni.navigateTo({ url: '/pages/refund/detail?refundId=' + order.refundId })
 }
 
 const goPay = (order) => {

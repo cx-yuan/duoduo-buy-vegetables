@@ -47,6 +47,8 @@ public final class OrderConstants {
     public static final int STOCK_CHANGE_ORDER_DEDUCT = 4;
     /** 库存变动类型：取消返还 */
     public static final int STOCK_CHANGE_CANCEL_RETURN = 5;
+    /** 库存变动类型：退款返还（售后退款按规则返还真实库存） */
+    public static final int STOCK_CHANGE_REFUND_RETURN = 6;
 
     /** 中国时区（提货日期与支付有效期统一按中国时区计算） */
     public static final ZoneId CHINA_ZONE = ZoneId.of("Asia/Shanghai");

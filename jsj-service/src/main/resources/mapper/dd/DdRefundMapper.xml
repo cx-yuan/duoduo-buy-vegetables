@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdRefundMapper">
+
+    <!-- 加行锁读取退款记录 -->
+    <select id="lockById" resultType="com.ddmc.service.model.DdRefund">
+        SELECT *
+        FROM dd_refund
+        WHERE id = #{refundId}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 查询订单最新一条退款申请 -->
+    <select id="selectLatestByOrderId" resultType="com.ddmc.service.model.DdRefund">
+        SELECT *
+        FROM dd_refund
+        WHERE order_id = #{orderId}
+          AND is_delete = 0
+        ORDER BY create_time DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 批量查询各订单最新一条退款申请（列表展示售后状态，避免 N+1） -->
+    <select id="selectLatestByOrderIds" resultType="com.ddmc.service.model.DdRefund">
+        SELECT r.*
+        FROM dd_refund r
+        WHERE r.is_delete = 0
+          AND r.order_id IN
+          <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">
+              #{orderId}
+          </foreach>
+          AND NOT EXISTS (SELECT 1
+                          FROM dd_refund r2
+                          WHERE r2.order_id = r.order_id
+                            AND r2.is_delete = 0
+                            AND (r2.create_time &gt; r.create_time
+                                 OR (r2.create_time = r.create_time AND r2.id &gt; r.id)))
+    </select>
+
+    <!-- 查询订单进行中的退款申请（待审核0/审核通过1） -->
+    <select id="selectActiveByOrderId" resultType="com.ddmc.service.model.DdRefund">
+        SELECT *
+        FROM dd_refund
+        WHERE order_id = #{orderId}
+          AND is_delete = 0
+          AND status IN (0, 1)
+        ORDER BY create_time DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 批量查询存在进行中退款申请的订单ID -->
+    <select id="selectActiveOrderIds" resultType="java.lang.Long">
+        SELECT DISTINCT order_id
+        FROM dd_refund
+        WHERE is_delete = 0
+          AND status IN (0, 1)
+          AND order_id IN
+          <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">
+              #{orderId}
+          </foreach>
+    </select>
+
+    <!-- 后台售后退款列表 -->
+    <select id="selectAdminRefundList" resultType="com.ddmc.service.dto.refund.AdminRefundListVo">
+        SELECT r.id AS refund_id,
+               r.refund_no,
+               r.order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               o.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               o.paid_amount_cent,
+               r.refund_amount_cent,
+               r.reason,
+               r.status,
+               o.order_status,
+               o.pay_status,
+               r.create_time
+        FROM dd_refund r
+        JOIN dd_order o ON o.id = r.order_id AND o.is_delete = 0
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        LEFT JOIN dd_pickup_point p ON p.id = o.pickup_point_id AND p.is_delete = 0
+        <where>
+            r.is_delete = 0
+            <if test="query.refundNo != null and query.refundNo != ''">
+                AND r.refund_no LIKE CONCAT('%', #{query.refundNo}, '%')
+            </if>
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.userId != null">
+                AND r.user_id = #{query.userId}
+            </if>
+            <if test="query.pickupPointId != null">
+                AND o.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.status != null">
+                AND r.status = #{query.status}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND r.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND r.create_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY r.create_time DESC, r.id DESC
+    </select>
+
+    <!-- 后台售后退款详情基础信息 -->
+    <select id="selectAdminRefundDetail" resultType="com.ddmc.service.dto.refund.AdminRefundDetailVo">
+        SELECT r.id AS refund_id,
+               r.refund_no,
+               r.order_id,
+               o.order_no,
+               r.status,
+               r.refund_amount_cent,
+               r.reason,
+               r.description,
+               r.image_urls AS image_urls_text,
+               r.create_time,
+               r.update_time,
+               r.audit_by,
+               COALESCE(NULLIF(au.nick_name, ''), au.user_name) AS audit_by_name,
+               r.audit_time,
+               r.audit_remark,
+               r.refund_time,
+               o.order_status,
+               o.pay_status,
+               o.total_amount_cent AS order_total_amount_cent,
+               o.paid_amount_cent AS order_paid_amount_cent,
+               o.refund_amount_cent AS order_refund_amount_cent,
+               o.total_quantity AS order_total_quantity,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               o.create_time AS order_create_time,
+               o.pay_time,
+               o.delivery_time,
+               o.receive_time,
+               o.finish_time,
+               o.cancel_time,
+               o.remark AS order_remark,
+               o.user_id AS consumer_id,
+               u.nickname AS consumer_nickname,
+               s.phone AS consumer_phone,
+               u.avatar AS consumer_avatar,
+               u.status AS consumer_status,
+               o.pickup_point_id,
+               o.pickup_point_name,
+               o.pickup_point_address,
+               o.pickup_contact_name,
+               o.pickup_contact_phone
+        FROM dd_refund r
+        JOIN dd_order o ON o.id = r.order_id AND o.is_delete = 0
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        LEFT JOIN user_sensitive_info s ON s.user_id = o.user_id AND s.is_delete = 0
+        LEFT JOIN sys_user au ON au.user_id = r.audit_by
+        WHERE r.id = #{refundId}
+          AND r.is_delete = 0
+    </select>
+
+    <!-- 团长端售后记录列表（仅本人所属自提点） -->
+    <select id="selectLeaderRefundList" resultType="com.ddmc.service.dto.refund.LeaderRefundListVo">
+        SELECT r.id AS refund_id,
+               r.refund_no,
+               r.order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               s.phone AS consumer_phone,
+               o.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               r.refund_amount_cent,
+               r.reason,
+               r.audit_remark,
+               r.status,
+               o.order_status,
+               o.pay_status,
+               o.total_quantity,
+               r.audit_time,
+               r.refund_time,
+               r.create_time
+        FROM dd_refund r
+        JOIN dd_order o ON o.id = r.order_id AND o.is_delete = 0
+        JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        LEFT JOIN user_sensitive_info s ON s.user_id = o.user_id AND s.is_delete = 0
+        <where>
+            r.is_delete = 0
+            <if test="query.refundNo != null and query.refundNo != ''">
+                AND r.refund_no LIKE CONCAT('%', #{query.refundNo}, '%')
+            </if>
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.pickupPointId != null">
+                AND o.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.status != null">
+                AND r.status = #{query.status}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND r.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND r.create_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY r.create_time DESC, r.id DESC
+    </select>
+
+    <!-- 团长端售后记录详情基础信息（校验所属自提点归属） -->
+    <select id="selectLeaderRefundDetail" resultType="com.ddmc.service.dto.refund.LeaderRefundDetailVo">
+        SELECT r.id AS refund_id,
+               r.refund_no,
+               r.order_id,
+               o.order_no,
+               o.order_status,
+               o.pay_status,
+               o.paid_amount_cent AS order_paid_amount_cent,
+               r.refund_amount_cent,
+               r.reason,
+               r.description,
+               r.image_urls AS image_urls_text,
+               r.status,
+               r.audit_time,
+               r.audit_remark,
+               r.refund_time,
+               r.create_time,
+               u.nickname AS consumer_nickname,
+               s.phone AS consumer_phone,
+               o.pickup_point_id,
+               o.pickup_point_name,
+               o.pickup_point_address,
+               o.pickup_contact_name,
+               o.pickup_contact_phone,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               o.total_quantity
+        FROM dd_refund r
+        JOIN dd_order o ON o.id = r.order_id AND o.is_delete = 0
+        JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        LEFT JOIN `user` u ON u.id = r.user_id AND u.is_delete = 0
+        LEFT JOIN user_sensitive_info s ON s.user_id = o.user_id AND s.is_delete = 0
+        WHERE r.id = #{refundId}
+          AND r.is_delete = 0
+    </select>
+
+</mapper>

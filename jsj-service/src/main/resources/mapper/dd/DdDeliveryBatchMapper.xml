@@ -100,7 +100,12 @@
                o.pay_status,
                o.pay_time,
                DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
-               o.create_time
+               o.create_time,
+               CASE WHEN EXISTS (SELECT 1 FROM dd_refund r
+                                 WHERE r.order_id = o.id
+                                   AND r.is_delete = 0
+                                   AND r.status IN (0, 1))
+                    THEN 1 ELSE 0 END AS has_active_refund
         FROM dd_order o
         LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
         LEFT JOIN dd_delivery_batch_order bo ON bo.order_id = o.id

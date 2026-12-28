@@ -146,7 +146,13 @@
                o.order_status,
                o.delivery_time,
                o.receive_time,
-               o.create_time
+               o.create_time,
+               (SELECT r.status FROM dd_refund r
+                WHERE r.order_id = o.id AND r.is_delete = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1) AS refund_status,
+               (SELECT r.refund_no FROM dd_refund r
+                WHERE r.order_id = o.id AND r.is_delete = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1) AS refund_no
         FROM dd_order o
         JOIN dd_pickup_point p ON p.id = o.pickup_point_id
                               AND p.is_delete = 0

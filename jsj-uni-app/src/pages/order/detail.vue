@@ -25,7 +25,7 @@
       </view>
 
       <!-- 提货信息卡片：待自提展示完整提货码与领取指引；已完成展示已提货及核销时间（不展示完整提货码） -->
-      <view class="card pickup-info-card" v-if="canShowPickupCode(detail)">
+      <view class="card pickup-info-card" v-if="canShowPickupCode(detail) && !hasActiveRefund && detail.pickupCode">
         <view class="pickup-info-head">
           <text class="card-title">提货信息</text>
           <text class="pickup-status-tag">待自提</text>
@@ -63,6 +63,25 @@
         <view class="info-row">
           <text class="info-label">到货时间</text>
           <text class="info-value">{{ detail.receiveTime ? formatTime(detail.receiveTime) : '—' }}</text>
+        </view>
+      </view>
+      <view class="card pickup-info-card paused" v-else-if="detail.orderStatus === 3 && hasActiveRefund">
+        <view class="pickup-info-head">
+          <text class="card-title">提货信息</text>
+          <text class="pickup-status-tag paused">退款处理中</text>
+        </view>
+        <text class="pickup-tip paused">订单存在待处理的退款申请，提货码已暂停展示与核销；如退款申请被拒绝，将恢复提货码使用。</text>
+        <view class="info-row">
+          <text class="info-label">自提点名称</text>
+          <text class="info-value strong">{{ detail.pickupPointName || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">自提点地址</text>
+          <text class="info-value">{{ detail.pickupPointAddress || '—' }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">预计提货日期</text>
+          <text class="info-value strong">{{ detail.pickupDate || '—' }}</text>
         </view>
       </view>
       <view class="card pickup-info-card done" v-else-if="detail.orderStatus === 4">
@@ -209,13 +228,45 @@
         </view>
       </view>
 
-      <!-- 后续服务入口位置（商品评价/售后暂未开放，仅保留入口位置） -->
-      <view class="card service-placeholder-card" v-if="detail.orderStatus === 4">
-        <text class="card-title">后续服务</text>
-        <view class="service-placeholder-row">
-          <view class="service-btn disabled">商品评价（即将开放）</view>
-          <view class="service-btn disabled">申请售后（即将开放）</view>
+      <!-- 售后服务：根据后端返回的售后资格与退款状态动态展示 -->
+      <view class="card refund-card" v-if="showRefundSection">
+        <view class="card-head">
+          <text class="card-title">售后服务</text>
+          <text
+            class="status-tag"
+            v-if="detail.refundStatus !== null && detail.refundStatus !== undefined"
+            :class="refundStatusClass(detail.refundStatus)"
+          >{{ refundStatusText(detail.refundStatus) }}</text>
         </view>
+        <template v-if="detail.refundStatus !== null && detail.refundStatus !== undefined">
+          <view class="info-row">
+            <text class="info-label">退款单号</text>
+            <text class="info-value">{{ detail.refundNo || '—' }}</text>
+          </view>
+          <view class="info-row" v-if="Number(detail.refundAmountCent) > 0">
+            <text class="info-label">已退款金额</text>
+            <text class="info-value">{{ formatPrice(detail.refundAmountCent) }}</text>
+          </view>
+          <view class="refund-tip warn" v-if="detail.refundWaitReason">
+            <text class="refund-tip-text">{{ detail.refundWaitReason }}</text>
+          </view>
+          <text class="refund-desc" v-else-if="detail.refundStatus === 2">
+            退款申请已被拒绝，原申请记录保留；如仍符合条件可重新申请售后
+          </text>
+          <text class="refund-desc" v-else-if="detail.refundStatus === 3">
+            退款已完成，订单已标记为已退款
+          </text>
+          <view class="refund-actions">
+            <view class="refund-btn plain" v-if="detail.refundId" @click="goRefundDetail">查看退款进度</view>
+            <view class="refund-btn primary" v-if="detail.canApplyRefund && detail.refundStatus === 2" @click="goRefundApply">重新申请售后</view>
+          </view>
+        </template>
+        <template v-else>
+          <text class="refund-desc">{{ detail.canApplyRefund ? '如商品缺货、破损或不再需要，可申请整单全额退款' : (detail.refundApplyBlockReason || '当前订单暂不支持申请售后') }}</text>
+          <view class="refund-actions" v-if="detail.canApplyRefund">
+            <view class="refund-btn primary" @click="goRefundApply">申请售后</view>
+          </view>
+        </template>
       </view>
 
       <!-- 底部操作栏 -->
@@ -242,17 +293,27 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getOrderDetail, cancelOrder } from '@/api/order'
 import { resolveResourceUrl, formatPrice, formatTime } from '@/utils/mall'
 import { orderStatusText, payStatusText, canShowPickupCode } from '@/utils/order'
+import { refundStatusText, refundStatusClass, isActiveRefundStatus } from '@/utils/refund'
 
 const orderId = ref('')
 const detail = ref(null)
 const loading = ref(true)
 const loadError = ref(false)
 const canceling = ref(false)
+
+// 是否存在进行中的退款申请（待审核/待退款）：存在时暂停提货码展示
+const hasActiveRefund = computed(() => {
+  return !!detail.value && isActiveRefundStatus(detail.value.refundStatus)
+})
+const showRefundSection = computed(() => {
+  if (!detail.value) return false
+  return detail.value.canApplyRefund === true || (detail.value.refundStatus !== null && detail.value.refundStatus !== undefined)
+})
 
 function specLine(item) {
   if (!item) return ''
@@ -325,6 +386,16 @@ const copyPickupCode = () => {
 
 const goHome = () => {
   uni.reLaunch({ url: '/pages/index/index' })
+}
+
+const goRefundApply = () => {
+  if (!detail.value || !detail.value.orderId) return
+  uni.navigateTo({ url: '/pages/refund/apply?orderId=' + detail.value.orderId })
+}
+
+const goRefundDetail = () => {
+  if (!detail.value || !detail.value.refundId) return
+  uni.navigateTo({ url: '/pages/refund/detail?refundId=' + detail.value.refundId })
 }
 
 onLoad((options) => {
@@ -567,6 +638,97 @@ onShow(() => {
 
 .pickup-tip.done {
   color: #6b7a70;
+}
+
+.pickup-info-card.paused {
+  border-color: #f3dfc2;
+  background-color: #fdfaf4;
+}
+
+.pickup-status-tag.paused {
+  color: #b88230;
+  background-color: #fdf6ec;
+}
+
+.pickup-tip.paused {
+  color: #b88230;
+}
+
+.refund-card .status-tag {
+  font-size: 22rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 20rpx;
+  color: #1f8a4c;
+  background-color: #e6f5ec;
+}
+
+.refund-card .status-tag.pending {
+  color: #c58a2e;
+  background-color: #fdf6ec;
+}
+
+.refund-card .status-tag.processing {
+  color: #2b6cb0;
+  background-color: #eaf2fb;
+}
+
+.refund-card .status-tag.rejected {
+  color: #c0392b;
+  background-color: #fdeeee;
+}
+
+.refund-card .status-tag.refunded {
+  color: #1f8a4c;
+  background-color: #e6f5ec;
+}
+
+.refund-desc {
+  display: block;
+  font-size: 24rpx;
+  color: #6b7a70;
+  line-height: 1.6;
+  margin-top: 6rpx;
+}
+
+.refund-tip {
+  margin-top: 10rpx;
+  border-radius: 10rpx;
+  padding: 12rpx 16rpx;
+}
+
+.refund-tip.warn {
+  background-color: #fdf6ec;
+  border: 1rpx solid #f3dfc2;
+}
+
+.refund-tip-text {
+  font-size: 24rpx;
+  color: #b88230;
+  line-height: 1.5;
+}
+
+.refund-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 16rpx;
+}
+
+.refund-btn {
+  padding: 12rpx 32rpx;
+  font-size: 26rpx;
+  border-radius: 32rpx;
+  border: 1rpx solid #e6efe8;
+  background-color: #ffffff;
+  color: #5c6b62;
+}
+
+.refund-btn.primary {
+  color: #ffffff;
+  background-color: #22a05a;
+  border-color: #22a05a;
+  font-weight: 600;
 }
 
 .service-placeholder-card {

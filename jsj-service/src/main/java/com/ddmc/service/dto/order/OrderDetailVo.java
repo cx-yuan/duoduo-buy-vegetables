@@ -88,6 +88,25 @@ public class OrderDetailVo implements Serializable {
     @ApiModelProperty(value = "核销时间（来自真实核销记录 dd_pickup_verify_log）")
     private Date verifyTime;
 
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "最新退款申请ID（无退款申请为空）")
+    private Long refundId;
+
+    @ApiModelProperty(value = "最新退款单号")
+    private String refundNo;
+
+    @ApiModelProperty(value = "最新退款状态：0待审核 1待退款 2审核拒绝 3已退款（无退款申请为空）")
+    private Integer refundStatus;
+
+    @ApiModelProperty(value = "是否可申请售后")
+    private Boolean canApplyRefund;
+
+    @ApiModelProperty(value = "不可申请售后的原因")
+    private String refundApplyBlockReason;
+
+    @ApiModelProperty(value = "退款进度等待原因（审核通过但配送批次尚未确认收货等）")
+    private String refundWaitReason;
+
     @ApiModelProperty(value = "订单备注")
     private String remark;
 

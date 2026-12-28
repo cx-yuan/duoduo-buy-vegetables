@@ -755,7 +755,14 @@ function openDetail(row: LeaderFeedbackListVo) {
 // 兼容 KeepAlive 页面缓存：监听路由参数变化并在页面激活时处理，处理后立即清理路由参数
 let consumingRoute = false
 
+function isCurrentFeedbackRoute() {
+  const path = (route.path || '').replace(/\/$/, '')
+  return route.name === 'DdLeaderFeedback' || path === '/leader-center/feedback'
+}
+
 function consumeRouteBatchId() {
+  // 仅当前页面处于激活路由时才消费 batchId，避免 KeepAlive 缓存页面错误消费其他页面的路由参数
+  if (!isCurrentFeedbackRoute()) return
   const raw = route.query && route.query.batchId ? String(route.query.batchId) : ''
   if (!raw || consumingRoute) return
   consumingRoute = true

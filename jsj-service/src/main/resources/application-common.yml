@@ -49,3 +49,9 @@ mybatis-plus:
 logging:
   level:
     com.ddmc.service: info
+
+# jsj-service 业务文件配置（jsj-admin 与 jsj-mini 共享同一配置）
+jsj:
+  file:
+    # 售后退款凭证存储目录（非公开静态资源，仅通过带权限校验的预览接口访问）
+    refund-proof-dir: ${REFUND_PROOF_DIR:D:/jsj/uploadPath/refund-proof}

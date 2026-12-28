@@ -42,6 +42,12 @@ public class LeaderOrderListVo {
     /** 订单状态：3待自提 4已完成 */
     private Integer orderStatus;
 
+    /** 关联最新退款申请状态：0待审核 1待退款 2审核拒绝 3已退款（无退款申请为空） */
+    private Integer refundStatus;
+
+    /** 关联最新退款单号 */
+    private String refundNo;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     private Date deliveryTime;
 

@@ -19,12 +19,15 @@ import com.ddmc.service.dto.order.OrderPageVo;
 import com.ddmc.service.dto.order.OrderPreviewItemVo;
 import com.ddmc.service.dto.order.OrderPreviewVo;
 import com.ddmc.service.dto.pickup.ConsumerPickupPointVo;
+import com.ddmc.service.dto.refund.OrderBatchInfoRow;
 import com.ddmc.service.mapper.DdCartItemMapper;
 import com.ddmc.service.mapper.DdLeaderMapper;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
 import com.ddmc.service.mapper.DdPickupPointMapper;
+import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdPickupVerifyLogMapper;
+import com.ddmc.service.mapper.DdRefundMapper;
 import com.ddmc.service.mapper.DdProductCategoryMapper;
 import com.ddmc.service.mapper.DdProductSkuMapper;
 import com.ddmc.service.mapper.DdProductSpuMapper;
@@ -35,6 +38,7 @@ import com.ddmc.service.model.DdLeader;
 import com.ddmc.service.model.DdOrder;
 import com.ddmc.service.model.DdOrderItem;
 import com.ddmc.service.model.DdPickupVerifyLog;
+import com.ddmc.service.model.DdRefund;
 import com.ddmc.service.model.DdPickupPoint;
 import com.ddmc.service.model.DdProductCategory;
 import com.ddmc.service.model.DdProductImage;
@@ -55,6 +59,8 @@ import com.ddmc.service.service.IOrderService;
 import com.ddmc.service.service.IPickupPointManageService;
 import com.ddmc.service.support.MoneySupport;
 import com.ddmc.service.support.OrderConstants;
+import com.ddmc.service.support.RefundConstants;
+import com.ddmc.service.support.RefundRuleSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -133,6 +139,10 @@ public class OrderServiceImpl implements IOrderService {
     private DdOrderItemMapper ddOrderItemMapper;
     @Resource
     private DdPickupVerifyLogMapper ddPickupVerifyLogMapper;
+    @Resource
+    private DdRefundMapper ddRefundMapper;
+    @Resource
+    private DdDeliveryBatchOrderMapper ddDeliveryBatchOrderMapper;
     @Resource
     private DdCartItemMapper ddCartItemMapper;
     @Resource
@@ -653,6 +663,7 @@ public class OrderServiceImpl implements IOrderService {
                 }
             }
             Map<Long, List<OrderItemVo>> itemMap = loadOrderItemMap(orderIds);
+            Map<Long, DdRefund> latestRefundMap = loadLatestRefundMap(orderIds);
             for (DdOrder order : orders) {
                 OrderListItemVo row = new OrderListItemVo();
                 row.setOrderId(order.getId());
@@ -666,6 +677,19 @@ public class OrderServiceImpl implements IOrderService {
                 row.setPickupDate(formatPickupDate(order.getPickupDate()));
                 row.setCreateTime(order.getCreateTime());
                 row.setItems(itemMap.getOrDefault(order.getId(), new ArrayList<>()));
+                DdRefund latestRefund = latestRefundMap.get(order.getId());
+                boolean activeRefund = latestRefund != null && RefundConstants.isActive(latestRefund.getStatus());
+                if (latestRefund != null) {
+                    row.setRefundId(latestRefund.getId());
+                    row.setRefundNo(latestRefund.getRefundNo());
+                    row.setRefundStatus(latestRefund.getStatus());
+                }
+                long paid = order.getPaidAmountCent() == null ? 0L : order.getPaidAmountCent();
+                long refunded = order.getRefundAmountCent() == null ? 0L : order.getRefundAmountCent();
+                String applyBlock = RefundRuleSupport.resolveApplyBlockReason(order.getOrderStatus(),
+                        order.getPayStatus(), Math.max(0L, paid - refunded), activeRefund);
+                row.setCanApplyRefund(applyBlock == null);
+                row.setRefundApplyBlockReason(applyBlock);
                 rows.add(row);
             }
         }
@@ -1228,13 +1252,34 @@ public class OrderServiceImpl implements IOrderService {
         vo.setPickupContactPhone(order.getPickupContactPhone());
         String pickupDateText = formatPickupDate(order.getPickupDate());
         vo.setPickupDate(pickupDateText);
-        // 仅本人已支付且待自提的有效订单返回完整提货码；已完成/待支付/待配送/配送中/已取消/已退款均不返回有效提货码
-        boolean canShowCode = OrderConstants.canShowPickupCode(order.getOrderStatus(), order.getPayStatus());
+        // 最新退款申请：存在待审核/审核通过的退款申请时暂停有效提货码展示
+        DdRefund latestRefund = ddRefundMapper.selectLatestByOrderId(order.getId());
+        boolean activeRefund = latestRefund != null && RefundConstants.isActive(latestRefund.getStatus());
+        // 仅本人已支付且待自提、且无进行中退款申请的有效订单返回完整提货码；其他状态均不返回有效提货码
+        boolean canShowCode = OrderConstants.canShowPickupCode(order.getOrderStatus(), order.getPayStatus())
+                && !activeRefund;
         vo.setPickupCode(canShowCode ? order.getPickupCode() : null);
         // 核销结果与核销时间必须来源于真实核销记录（dd_pickup_verify_log），不根据订单状态推断
         DdPickupVerifyLog verifyLog = loadVerifyLog(order.getId());
         vo.setVerified(verifyLog != null);
         vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
+        // 售后资格与退款进度（后端返回，前端据此动态展示申请售后/查看退款进度/重新申请/已退款）
+        if (latestRefund != null) {
+            vo.setRefundId(latestRefund.getId());
+            vo.setRefundNo(latestRefund.getRefundNo());
+            vo.setRefundStatus(latestRefund.getStatus());
+        }
+        long paidAmount = order.getPaidAmountCent() == null ? 0L : order.getPaidAmountCent();
+        long refundedAmount = order.getRefundAmountCent() == null ? 0L : order.getRefundAmountCent();
+        String applyBlock = RefundRuleSupport.resolveApplyBlockReason(order.getOrderStatus(), order.getPayStatus(),
+                Math.max(0L, paidAmount - refundedAmount), activeRefund);
+        vo.setCanApplyRefund(applyBlock == null);
+        vo.setRefundApplyBlockReason(applyBlock);
+        if (latestRefund != null && RefundConstants.isApproved(latestRefund.getStatus())) {
+            OrderBatchInfoRow batchInfo = loadOrderBatchInfo(order.getId());
+            vo.setRefundWaitReason(RefundRuleSupport.resolveWaitReason(latestRefund.getStatus(),
+                    order.getOrderStatus(), order.getPayStatus(), batchInfo == null ? null : batchInfo.getBatchStatus()));
+        }
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());
@@ -1258,6 +1303,33 @@ public class OrderServiceImpl implements IOrderService {
         }
         vo.setItems(itemVos);
         return vo;
+    }
+
+    /**
+     * 批量加载订单最新退款申请（列表展示售后状态，避免 N+1）
+     */
+    private Map<Long, DdRefund> loadLatestRefundMap(List<Long> orderIds) {
+        Map<Long, DdRefund> map = new HashMap<>();
+        if (orderIds == null || orderIds.isEmpty()) {
+            return map;
+        }
+        List<DdRefund> refunds = ddRefundMapper.selectLatestByOrderIds(orderIds);
+        if (refunds != null) {
+            for (DdRefund refund : refunds) {
+                if (refund.getOrderId() != null) {
+                    map.put(refund.getOrderId(), refund);
+                }
+            }
+        }
+        return map;
+    }
+
+    private OrderBatchInfoRow loadOrderBatchInfo(Long orderId) {
+        if (orderId == null) {
+            return null;
+        }
+        List<OrderBatchInfoRow> rows = ddDeliveryBatchOrderMapper.selectOrderBatchInfos(Collections.singletonList(orderId));
+        return rows == null || rows.isEmpty() ? null : rows.get(0);
     }
 
     /**

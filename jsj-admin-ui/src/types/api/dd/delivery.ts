@@ -41,6 +41,8 @@ export interface DeliveryPendingOrderVo {
   payTime?: string
   pickupDate?: string
   createTime?: string
+  /** 是否存在待审核/审核通过的退款申请（存在时不得加入配送批次） */
+  hasActiveRefund?: boolean
 }
 
 /** 待配送分组详情 */
@@ -162,6 +164,9 @@ export interface LeaderOrderListVo {
   paidAmountCent?: string | number
   pickupDate?: string
   orderStatus?: number
+  /** 关联最新退款申请状态：0待审核 1待退款 2审核拒绝 3已退款（无退款申请为空） */
+  refundStatus?: number
+  refundNo?: string
   deliveryTime?: string
   receiveTime?: string
   createTime?: string
@@ -202,6 +207,12 @@ export interface LeaderOrderDetailInner {
   pickupCode?: string
   verified?: boolean
   verifyTime?: string
+  refundId?: string
+  refundNo?: string
+  refundStatus?: number
+  canApplyRefund?: boolean
+  refundApplyBlockReason?: string
+  refundWaitReason?: string
   remark?: string
   cancelReason?: string
   payTime?: string

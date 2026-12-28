@@ -71,6 +71,16 @@
           <dict-tag :options="dd_order_status" :value="scope.row.orderStatus" />
         </template>
       </el-table-column>
+      <el-table-column label="售后状态" width="100" align="center">
+        <template #default="scope">
+          <dict-tag
+            v-if="scope.row.refundStatus !== null && scope.row.refundStatus !== undefined"
+            :options="dd_refund_status"
+            :value="scope.row.refundStatus"
+          />
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="收货时间" width="165" align="center">
         <template #default="scope">
           <span>{{ scope.row.receiveTime ? parseTime(scope.row.receiveTime) : '—' }}</span>
@@ -114,6 +124,21 @@
             <el-descriptions-item label="预计提货日期">{{ order.pickupDate || '—' }}</el-descriptions-item>
             <el-descriptions-item label="下单时间">{{ order.createTime ? parseTime(order.createTime) : '—' }}</el-descriptions-item>
             <el-descriptions-item label="订单备注">{{ order.remark || '无' }}</el-descriptions-item>
+          </el-descriptions>
+
+          <div class="detail-section-title">关联售后状态</div>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item label="退款状态">
+              <dict-tag
+                v-if="order.refundStatus !== null && order.refundStatus !== undefined"
+                :options="dd_refund_status"
+                :value="order.refundStatus"
+              />
+              <span v-else>无售后申请</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="退款单号">{{ order.refundNo || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="订单已退款金额">{{ formatCent(order.refundAmountCent) }}</el-descriptions-item>
+            <el-descriptions-item label="退款等待原因">{{ order.refundWaitReason || '—' }}</el-descriptions-item>
           </el-descriptions>
 
           <div class="detail-section-title">消费者信息</div>
@@ -212,7 +237,7 @@ import type {
 import type { PickupPointListVo } from '@/types/api/dd/pickup'
 
 const { proxy } = getCurrentInstance() as any
-const { dd_order_status, dd_pay_status } = proxy.useDict('dd_order_status', 'dd_pay_status')
+const { dd_order_status, dd_pay_status, dd_refund_status } = proxy.useDict('dd_order_status', 'dd_pay_status', 'dd_refund_status')
 const baseUrl = import.meta.env.VITE_APP_BASE_API
 
 const pickupOptions = ref<PickupPointListVo[]>([])

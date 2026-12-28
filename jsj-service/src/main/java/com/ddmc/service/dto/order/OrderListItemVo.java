@@ -63,4 +63,20 @@ public class OrderListItemVo implements Serializable {
 
     @ApiModelProperty(value = "商品快照列表")
     private List<OrderItemVo> items = new ArrayList<>();
+
+    @JsonSerialize(using = ToStringSerializer.class)
+    @ApiModelProperty(value = "最新退款申请ID（无退款申请为空）")
+    private Long refundId;
+
+    @ApiModelProperty(value = "最新退款单号")
+    private String refundNo;
+
+    @ApiModelProperty(value = "最新退款状态：0待审核 1待退款 2审核拒绝 3已退款（无退款申请为空）")
+    private Integer refundStatus;
+
+    @ApiModelProperty(value = "是否可申请售后")
+    private Boolean canApplyRefund;
+
+    @ApiModelProperty(value = "不可申请售后的原因")
+    private String refundApplyBlockReason;
 }
