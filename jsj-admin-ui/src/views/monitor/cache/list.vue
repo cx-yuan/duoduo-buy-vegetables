@@ -9,7 +9,6 @@
               style="float: right; padding: 3px 0"
               link
               type="primary"
-              icon="Refresh"
               @click="refreshCacheNames()"
             ></el-button>
           </template>
@@ -51,7 +50,6 @@
                 <el-button
                   link
                   type="primary"
-                  icon="Delete"
                   @click="handleClearCacheName(scope.row)"
                 ></el-button>
               </template>
@@ -68,7 +66,6 @@
               style="float: right; padding: 3px 0"
               link
               type="primary"
-              icon="Refresh"
               @click="refreshCacheKeys()"
             ></el-button>
           </template>
@@ -102,7 +99,6 @@
                 <el-button
                   link
                   type="primary"
-                  icon="Delete"
                   @click="handleClearCacheKey(scope.row)"
                 ></el-button>
               </template>
@@ -119,7 +115,6 @@
               style="float: right; padding: 3px 0"
               link
               type="primary"
-              icon="Refresh"
               @click="handleClearCacheAll()"
               >清理全部</el-button
             >

@@ -16,7 +16,7 @@
         </p>
         <p class="dashboard-sub" v-else>仅展示当前登录团长所属自提点的配送、自提订单与核销数据</p>
       </div>
-      <el-button type="primary" plain :loading="loading" icon="Refresh" @click="loadData">刷新数据</el-button>
+      <el-button type="primary" plain :loading="loading" @click="loadData">刷新数据</el-button>
     </div>
 
     <el-alert

@@ -66,8 +66,8 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -129,7 +129,6 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="openDetail(scope.row)"
             v-hasPermi="['dd:review:query']"
           >详情</el-button>
@@ -137,7 +136,6 @@
             v-if="scope.row.status === 1"
             link
             type="danger"
-            icon="Hide"
             :loading="isSubmitting(scope.row.reviewId)"
             :disabled="isSubmitting(scope.row.reviewId)"
             @click="handleStatus(scope.row, 0)"
@@ -147,7 +145,6 @@
             v-else
             link
             type="primary"
-            icon="View"
             :loading="isSubmitting(scope.row.reviewId)"
             :disabled="isSubmitting(scope.row.reviewId)"
             @click="handleStatus(scope.row, 1)"

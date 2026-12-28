@@ -92,8 +92,8 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -146,7 +146,6 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="openDetail(scope.row)"
             v-hasPermi="['dd:order:query']"
           >详情</el-button>

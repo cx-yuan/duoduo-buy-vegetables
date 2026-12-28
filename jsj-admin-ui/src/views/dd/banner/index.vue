@@ -31,8 +31,8 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -41,7 +41,6 @@
         <el-button
           type="primary"
           plain
-          icon="Plus"
           @click="openAdd"
           v-hasPermi="['dd:banner:add']"
         >新增轮播图</el-button>
@@ -97,12 +96,11 @@
       </el-table-column>
       <el-table-column label="操作" width="230" align="center" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button link type="primary" icon="Edit" @click="openEdit(scope.row)" v-hasPermi="['dd:banner:edit']">编辑</el-button>
+          <el-button link type="primary" @click="openEdit(scope.row)" v-hasPermi="['dd:banner:edit']">编辑</el-button>
           <el-button
             v-if="scope.row.status === 1"
             link
             type="danger"
-            icon="CircleClose"
             :loading="changingId === scope.row.id"
             @click="handleChangeStatus(scope.row, 0)"
             v-hasPermi="['dd:banner:status']"
@@ -111,12 +109,11 @@
             v-else
             link
             type="primary"
-            icon="CircleCheck"
             :loading="changingId === scope.row.id"
             @click="handleChangeStatus(scope.row, 1)"
             v-hasPermi="['dd:banner:status']"
           >启用</el-button>
-          <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['dd:banner:remove']">删除</el-button>
+          <el-button link type="danger" @click="handleDelete(scope.row)" v-hasPermi="['dd:banner:remove']">删除</el-button>
         </template>
       </el-table-column>
     </el-table>

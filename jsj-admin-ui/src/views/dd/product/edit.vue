@@ -85,7 +85,6 @@
             type="primary"
             plain
             size="small"
-            icon="Plus"
             :disabled="specs.length >= 5"
             @click="addSpec"
           >添加规格</el-button>
@@ -100,7 +99,7 @@
                 maxlength="64"
                 style="width: 220px"
               />
-              <el-button link type="danger" icon="Delete" @click="removeSpec(si)">删除规格</el-button>
+              <el-button link type="danger" @click="removeSpec(si)">删除规格</el-button>
             </div>
             <div class="spec-values">
               <el-tag
@@ -119,7 +118,7 @@
                 @keyup.enter="confirmValue(si)"
                 @blur="confirmValue(si)"
               />
-              <el-button v-else size="small" icon="Plus" @click="startAddValue(spec)">添加规格值</el-button>
+              <el-button v-else size="small" @click="startAddValue(spec)">添加规格值</el-button>
             </div>
           </div>
         </div>

@@ -415,21 +415,21 @@ const esc = (v) => (v === null || v === undefined ? 'NULL' : "'" + String(v).rep
 
 const categories = [
   { id: 1001, parentId: 0, code: 'VEG', name: '新鲜蔬菜', iconKey: 'veg', sort: 1 },
-  { id: 1011, parentId: 1001, code: 'VEG_LEAF', name: '叶菜类', iconKey: null, sort: 1 },
-  { id: 1012, parentId: 1001, code: 'VEG_ROOT', name: '根茎瓜果', iconKey: null, sort: 2 },
+  { id: 1011, parentId: 1001, code: 'VEG_LEAF', name: '叶菜类', iconKey: 'product:2001:1', sort: 1 },
+  { id: 1012, parentId: 1001, code: 'VEG_ROOT', name: '根茎瓜果', iconKey: 'product:2002:1', sort: 2 },
   { id: 1002, parentId: 0, code: 'FRUIT', name: '时令水果', iconKey: 'fruit', sort: 2 },
-  { id: 1021, parentId: 1002, code: 'FRUIT_SEASON', name: '应季鲜果', iconKey: null, sort: 1 },
-  { id: 1022, parentId: 1002, code: 'FRUIT_IMPORT', name: '进口精品', iconKey: null, sort: 2 },
+  { id: 1021, parentId: 1002, code: 'FRUIT_SEASON', name: '应季鲜果', iconKey: 'product:2003:1', sort: 1 },
+  { id: 1022, parentId: 1002, code: 'FRUIT_IMPORT', name: '进口精品', iconKey: 'product:2004:1', sort: 2 },
   { id: 1003, parentId: 0, code: 'MEAT', name: '肉禽蛋品', iconKey: 'meat', sort: 3 },
-  { id: 1031, parentId: 1003, code: 'MEAT_PORK', name: '猪牛羊肉', iconKey: null, sort: 1 },
-  { id: 1032, parentId: 1003, code: 'MEAT_EGG', name: '禽蛋类', iconKey: null, sort: 2 },
+  { id: 1031, parentId: 1003, code: 'MEAT_PORK', name: '猪牛羊肉', iconKey: 'product:2005:1', sort: 1 },
+  { id: 1032, parentId: 1003, code: 'MEAT_EGG', name: '禽蛋类', iconKey: 'product:2006:1', sort: 2 },
   { id: 1004, parentId: 0, code: 'SEAFOOD', name: '水产海鲜', iconKey: 'seafood', sort: 4 },
-  { id: 1041, parentId: 1004, code: 'SEAFOOD_FRESH', name: '鲜活水产', iconKey: null, sort: 1 },
+  { id: 1041, parentId: 1004, code: 'SEAFOOD_FRESH', name: '鲜活水产', iconKey: 'product:2007:1', sort: 1 },
   { id: 1005, parentId: 0, code: 'DAIRY', name: '乳品烘焙', iconKey: 'dairy', sort: 5 },
-  { id: 1051, parentId: 1005, code: 'DAIRY_MILK', name: '牛奶酸奶', iconKey: null, sort: 1 },
+  { id: 1051, parentId: 1005, code: 'DAIRY_MILK', name: '牛奶酸奶', iconKey: 'product:2008:1', sort: 1 },
   { id: 1006, parentId: 0, code: 'GRAIN', name: '粮油调味', iconKey: 'grain', sort: 6 },
-  { id: 1061, parentId: 1006, code: 'GRAIN_RICE', name: '米面粮油', iconKey: null, sort: 1 },
-  { id: 1062, parentId: 1006, code: 'GRAIN_SAUCE', name: '厨房调味', iconKey: null, sort: 2 }
+  { id: 1061, parentId: 1006, code: 'GRAIN_RICE', name: '米面粮油', iconKey: 'product:2009:1', sort: 1 },
+  { id: 1062, parentId: 1006, code: 'GRAIN_SAUCE', name: '厨房调味', iconKey: 'product:2010:1', sort: 2 }
 ]
 
 function sku(id, name, unit, price, market, netWeightG, shelfLifeDays, specValueId, extra = {}) {
@@ -973,7 +973,15 @@ VALUES (${u.id}, ${u.userId}, ${u.pointId}, ${u.userId}, ${u.userId}, ${sqlDt(dt
   push('-- 6. 商品分类（dd_product_category）')
   push('-- ============================================================')
   for (const c of categories) {
-    const iconUrl = c.iconKey ? '/' + posixJoin('profile', imageMap.categories[c.iconKey]) : null
+    let iconUrl = null
+    if (c.iconKey) {
+      if (c.iconKey.startsWith('product:')) {
+        const [, spuId, idx] = c.iconKey.split(':')
+        iconUrl = '/' + posixJoin('profile', imageMap.products[spuId][Number(idx) - 1])
+      } else {
+        iconUrl = '/' + posixJoin('profile', imageMap.categories[c.iconKey])
+      }
+    }
     push(`INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (${c.id}, ${c.parentId}, ${esc(c.code)}, ${esc(c.name)}, ${iconUrl ? esc(iconUrl) : 'NULL'}, ${c.sort}, 1, 1, 1, ${sqlDt(dt(10, '08:00:00'))}, ${sqlDt(dt(10, '08:00:00'))}, 0);`)
   }

@@ -32,8 +32,8 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -74,7 +74,6 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="openDetail(scope.row)"
             v-hasPermi="['dd:leaderDelivery:query']"
           >查看详情</el-button>
@@ -82,7 +81,6 @@
             v-if="scope.row.status === 1"
             link
             type="primary"
-            icon="CircleCheck"
             :loading="receivingId === scope.row.batchId"
             :disabled="receivingId !== ''"
             @click="handleReceive(scope.row)"
@@ -92,7 +90,6 @@
             v-if="scope.row.status === 1 || scope.row.status === 2"
             link
             type="primary"
-            icon="Warning"
             @click="goFeedback(scope.row)"
             v-hasPermi="['dd:leaderFeedback:add']"
           >异常反馈</el-button>

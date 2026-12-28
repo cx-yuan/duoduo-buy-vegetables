@@ -53,8 +53,8 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -63,7 +63,6 @@
         <el-button
           type="primary"
           plain
-          icon="Plus"
           @click="handleAdd"
           v-hasPermi="['dd:product:add']"
         >新增商品</el-button>
@@ -117,14 +116,12 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="handleDetail(scope.row)"
             v-hasPermi="['dd:product:query']"
           >详情</el-button>
           <el-button
             link
             type="primary"
-            icon="Edit"
             @click="handleUpdate(scope.row)"
             v-hasPermi="['dd:product:edit']"
           >编辑</el-button>
@@ -132,7 +129,6 @@
             v-if="scope.row.publishStatus === 1"
             link
             type="primary"
-            icon="Bottom"
             @click="handlePublishStatus(scope.row, 2)"
             v-hasPermi="['dd:product:publish']"
           >下架</el-button>
@@ -140,14 +136,12 @@
             v-else
             link
             type="primary"
-            icon="Top"
             @click="handlePublishStatus(scope.row, 1)"
             v-hasPermi="['dd:product:publish']"
           >上架</el-button>
           <el-button
             link
             type="primary"
-            :icon="scope.row.isRecommend === 1 ? 'Close' : 'Star'"
             @click="handleRecommend(scope.row)"
             v-hasPermi="['dd:product:edit']"
           >{{ scope.row.isRecommend === 1 ? '取消推荐' : '推荐' }}</el-button>

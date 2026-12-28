@@ -53,8 +53,8 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -63,7 +63,6 @@
         <el-button
           type="primary"
           plain
-          icon="Tickets"
           @click="goStockLog()"
           v-hasPermi="['dd:stockLog:list']"
         >库存流水</el-button>
@@ -127,7 +126,6 @@
             v-if="isUninitialized(scope.row)"
             link
             type="primary"
-            icon="Plus"
             @click="openInit(scope.row)"
             v-hasPermi="['dd:stock:init']"
           >初始化库存</el-button>
@@ -135,21 +133,18 @@
             <el-button
               link
               type="primary"
-              icon="Upload"
               @click="openInbound(scope.row)"
               v-hasPermi="['dd:stock:inbound']"
             >入库</el-button>
             <el-button
               link
               type="primary"
-              icon="Edit"
               @click="openAdjust(scope.row)"
               v-hasPermi="['dd:stock:adjust']"
             >盘点调整</el-button>
             <el-button
               link
               type="primary"
-              icon="Bell"
               @click="openWarning(scope.row)"
               v-hasPermi="['dd:stock:warning']"
             >预警设置</el-button>
@@ -157,7 +152,6 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="goStockLog(scope.row)"
             v-hasPermi="['dd:stockLog:list']"
           >查看流水</el-button>

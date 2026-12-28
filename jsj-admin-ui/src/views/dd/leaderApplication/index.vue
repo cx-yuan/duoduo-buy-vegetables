@@ -50,8 +50,8 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -83,7 +83,6 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="handleDetail(scope.row)"
             v-hasPermi="['dd:leaderApplication:query']"
           >详情</el-button>
@@ -91,7 +90,6 @@
             v-if="scope.row.auditStatus === 0"
             link
             type="primary"
-            icon="CircleCheck"
             @click="openApprove(scope.row)"
             v-hasPermi="['dd:leaderApplication:audit']"
           >通过</el-button>
@@ -99,7 +97,6 @@
             v-if="scope.row.auditStatus === 0"
             link
             type="danger"
-            icon="CircleClose"
             @click="openReject(scope.row)"
             v-hasPermi="['dd:leaderApplication:audit']"
           >拒绝</el-button>

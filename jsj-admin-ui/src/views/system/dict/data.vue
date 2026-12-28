@@ -31,8 +31,8 @@
             </el-select>
          </el-form-item>
          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button type="primary" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
          </el-form-item>
       </el-form>
 
@@ -41,7 +41,6 @@
             <el-button
                type="primary"
                plain
-               icon="Plus"
                @click="handleAdd"
                v-hasPermi="['system:dict:add']"
             >新增</el-button>
@@ -50,7 +49,6 @@
             <el-button
                type="success"
                plain
-               icon="Edit"
                :disabled="single"
                @click="handleUpdate"
                v-hasPermi="['system:dict:edit']"
@@ -60,7 +58,6 @@
             <el-button
                type="danger"
                plain
-               icon="Delete"
                :disabled="multiple"
                @click="handleDelete"
                v-hasPermi="['system:dict:remove']"
@@ -70,7 +67,6 @@
             <el-button
                type="warning"
                plain
-               icon="Download"
                @click="handleExport"
                v-hasPermi="['system:dict:export']"
             >导出</el-button>
@@ -79,7 +75,6 @@
             <el-button
                type="warning"
                plain
-               icon="Close"
                @click="handleClose"
             >关闭</el-button>
          </el-col>
@@ -110,8 +105,8 @@
          </el-table-column>
          <el-table-column label="操作" align="center" width="160" class-name="small-padding fixed-width">
             <template #default="scope">
-               <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:dict:edit']">修改</el-button>
-               <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:dict:remove']">删除</el-button>
+               <el-button link type="primary" @click="handleUpdate(scope.row)" v-hasPermi="['system:dict:edit']">修改</el-button>
+               <el-button link type="primary" @click="handleDelete(scope.row)" v-hasPermi="['system:dict:remove']">删除</el-button>
             </template>
          </el-table-column>
       </el-table>

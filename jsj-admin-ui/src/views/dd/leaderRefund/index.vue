@@ -51,8 +51,8 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -99,7 +99,7 @@
       </el-table-column>
       <el-table-column label="操作" width="90" align="center" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button link type="primary" icon="View" @click="openDetail(scope.row)">详情</el-button>
+          <el-button link type="primary" @click="openDetail(scope.row)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>

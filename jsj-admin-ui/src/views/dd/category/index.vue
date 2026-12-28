@@ -21,8 +21,8 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -31,7 +31,6 @@
         <el-button
           type="primary"
           plain
-          icon="Plus"
           @click="handleAdd()"
           v-hasPermi="['dd:category:add']"
         >新增分类</el-button>
@@ -40,7 +39,6 @@
         <el-button
           type="info"
           plain
-          icon="Sort"
           @click="toggleExpandAll"
         >展开/折叠</el-button>
       </el-col>
@@ -86,28 +84,24 @@
           <el-button
             link
             type="primary"
-            icon="Edit"
             @click="handleUpdate(scope.row)"
             v-hasPermi="['dd:category:edit']"
           >修改</el-button>
           <el-button
             link
             type="primary"
-            icon="Plus"
             @click="handleAdd(scope.row)"
             v-hasPermi="['dd:category:add']"
           >新增</el-button>
           <el-button
             link
             type="primary"
-            :icon="scope.row.status === 1 ? 'CircleClose' : 'CircleCheck'"
             @click="handleChangeStatus(scope.row)"
             v-hasPermi="['dd:category:edit']"
           >{{ scope.row.status === 1 ? '停用' : '启用' }}</el-button>
           <el-button
             link
             type="danger"
-            icon="Delete"
             @click="handleDelete(scope.row)"
             v-hasPermi="['dd:category:remove']"
           >删除</el-button>

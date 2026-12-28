@@ -81,8 +81,8 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
@@ -126,7 +126,6 @@
           <el-button
             link
             type="primary"
-            icon="View"
             @click="openDetail(scope.row)"
             v-hasPermi="['dd:refund:query']"
           >详情</el-button>
@@ -134,7 +133,6 @@
             v-if="scope.row.status === 0"
             link
             type="primary"
-            icon="Edit"
             @click="openAudit(scope.row)"
             v-hasPermi="['dd:refund:audit']"
           >审核</el-button>
@@ -143,7 +141,6 @@
               v-if="scope.row.canExecuteRefund"
               link
               type="primary"
-              icon="Money"
               :loading="executingId === scope.row.refundId"
               :disabled="executingId !== ''"
               @click="handleExecute(scope.row)"

@@ -14,7 +14,7 @@
           <template v-else>今日销售、订单统计与当前待办、商品、库存概况</template>
         </p>
       </div>
-      <el-button type="primary" plain :loading="loading" icon="Refresh" @click="loadData">刷新数据</el-button>
+      <el-button type="primary" plain :loading="loading" @click="loadData">刷新数据</el-button>
     </div>
 
     <el-alert

@@ -156,35 +156,35 @@ VALUES (9305, 800006, 9102, 800006, 800006, TIMESTAMP(DATE_SUB(CURDATE(), INTERV
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (1001, 0, 'VEG', '新鲜蔬菜', '/profile/upload/2026/12/28/category/cat_veg.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1011, 1001, 'VEG_LEAF', '叶菜类', NULL, 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1011, 1001, 'VEG_LEAF', '叶菜类', '/profile/upload/2026/12/28/product/2001_1.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1012, 1001, 'VEG_ROOT', '根茎瓜果', NULL, 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1012, 1001, 'VEG_ROOT', '根茎瓜果', '/profile/upload/2026/12/28/product/2002_1.jpg', 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (1002, 0, 'FRUIT', '时令水果', '/profile/upload/2026/12/28/category/cat_fruit.jpg', 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1021, 1002, 'FRUIT_SEASON', '应季鲜果', NULL, 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1021, 1002, 'FRUIT_SEASON', '应季鲜果', '/profile/upload/2026/12/28/product/2003_1.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1022, 1002, 'FRUIT_IMPORT', '进口精品', NULL, 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1022, 1002, 'FRUIT_IMPORT', '进口精品', '/profile/upload/2026/12/28/product/2004_1.jpg', 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (1003, 0, 'MEAT', '肉禽蛋品', '/profile/upload/2026/12/28/category/cat_meat.jpg', 3, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1031, 1003, 'MEAT_PORK', '猪牛羊肉', NULL, 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1031, 1003, 'MEAT_PORK', '猪牛羊肉', '/profile/upload/2026/12/28/product/2005_1.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1032, 1003, 'MEAT_EGG', '禽蛋类', NULL, 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1032, 1003, 'MEAT_EGG', '禽蛋类', '/profile/upload/2026/12/28/product/2006_1.jpg', 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (1004, 0, 'SEAFOOD', '水产海鲜', '/profile/upload/2026/12/28/category/cat_seafood.jpg', 4, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1041, 1004, 'SEAFOOD_FRESH', '鲜活水产', NULL, 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1041, 1004, 'SEAFOOD_FRESH', '鲜活水产', '/profile/upload/2026/12/28/product/2007_1.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (1005, 0, 'DAIRY', '乳品烘焙', '/profile/upload/2026/12/28/category/cat_dairy.jpg', 5, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1051, 1005, 'DAIRY_MILK', '牛奶酸奶', NULL, 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1051, 1005, 'DAIRY_MILK', '牛奶酸奶', '/profile/upload/2026/12/28/product/2008_1.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
 VALUES (1006, 0, 'GRAIN', '粮油调味', '/profile/upload/2026/12/28/category/cat_grain.jpg', 6, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1061, 1006, 'GRAIN_RICE', '米面粮油', NULL, 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1061, 1006, 'GRAIN_RICE', '米面粮油', '/profile/upload/2026/12/28/product/2009_1.jpg', 1, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 INSERT INTO dd_product_category (id, parent_id, category_code, category_name, icon_url, sort_order, status, create_by, update_by, create_time, update_time, is_delete)
-VALUES (1062, 1006, 'GRAIN_SAUCE', '厨房调味', NULL, 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
+VALUES (1062, 1006, 'GRAIN_SAUCE', '厨房调味', '/profile/upload/2026/12/28/product/2010_1.jpg', 2, 1, 1, 1, TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 10 DAY), '08:00:00'), 0);
 
 -- ============================================================
 -- 7. 商品 SPU / 规格 / 规格值 / SKU（dd_product_spu / dd_product_spec / dd_product_spec_value / dd_product_sku / dd_product_sku_spec）

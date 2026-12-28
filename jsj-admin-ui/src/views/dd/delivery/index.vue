@@ -35,8 +35,8 @@
             />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" icon="Search" @click="handlePendingQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetPendingQuery">重置</el-button>
+            <el-button type="primary" @click="handlePendingQuery">搜索</el-button>
+            <el-button @click="resetPendingQuery">重置</el-button>
           </el-form-item>
         </el-form>
 
@@ -93,14 +93,12 @@
               <el-button
                 link
                 type="primary"
-                icon="View"
                 @click="openPendingOrders(scope.row)"
                 v-hasPermi="['dd:delivery:query']"
               >查看订单</el-button>
               <el-button
                 link
                 type="primary"
-                icon="Plus"
                 @click="openCreateDialog(scope.row)"
                 v-hasPermi="['dd:delivery:create']"
               >创建批次</el-button>
@@ -170,8 +168,8 @@
             </el-select>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleBatchQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetBatchQuery">重置</el-button>
+            <el-button type="primary" @click="handleBatchQuery">搜索</el-button>
+            <el-button @click="resetBatchQuery">重置</el-button>
           </el-form-item>
         </el-form>
 
@@ -210,7 +208,6 @@
               <el-button
                 link
                 type="primary"
-                icon="View"
                 @click="openBatchDetail(scope.row)"
                 v-hasPermi="['dd:delivery:query']"
               >详情</el-button>
@@ -218,7 +215,6 @@
                 v-if="scope.row.status === 0"
                 link
                 type="primary"
-                icon="Promotion"
                 :loading="dispatchingId === scope.row.batchId"
                 :disabled="dispatchingId !== ''"
                 @click="handleDispatch(scope.row)"

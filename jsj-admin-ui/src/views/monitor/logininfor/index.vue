@@ -46,8 +46,8 @@
             ></el-date-picker>
          </el-form-item>
          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button type="primary" @click="handleQuery">搜索</el-button>
+            <el-button @click="resetQuery">重置</el-button>
          </el-form-item>
       </el-form>
 
@@ -56,7 +56,6 @@
             <el-button
                type="danger"
                plain
-               icon="Delete"
                :disabled="multiple"
                @click="handleDelete"
                v-hasPermi="['monitor:logininfor:remove']"
@@ -66,7 +65,6 @@
             <el-button
                type="danger"
                plain
-               icon="Delete"
                @click="handleClean"
                v-hasPermi="['monitor:logininfor:remove']"
             >清空</el-button>
@@ -75,7 +73,6 @@
             <el-button
                type="primary"
                plain
-               icon="Unlock"
                :disabled="single"
                @click="handleUnlock"
                v-hasPermi="['monitor:logininfor:unlock']"
@@ -85,7 +82,6 @@
             <el-button
                type="warning"
                plain
-               icon="Download"
                @click="handleExport"
                v-hasPermi="['monitor:logininfor:export']"
             >导出</el-button>

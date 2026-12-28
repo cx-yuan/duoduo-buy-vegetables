@@ -21,14 +21,14 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" @click="handleQuery">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
     <el-row :gutter="10" class="mb8">
       <el-col :span="1.5">
-        <el-button type="primary" plain icon="Plus" @click="openAdd" v-hasPermi="['dd:pickupPoint:add']">新增自提点</el-button>
+        <el-button type="primary" plain @click="openAdd" v-hasPermi="['dd:pickupPoint:add']">新增自提点</el-button>
       </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
@@ -57,13 +57,12 @@
       </el-table-column>
       <el-table-column label="操作" width="220" align="center" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button link type="primary" icon="View" @click="handleDetail(scope.row)" v-hasPermi="['dd:pickupPoint:query']">详情</el-button>
-          <el-button link type="primary" icon="Edit" @click="openEdit(scope.row)" v-hasPermi="['dd:pickupPoint:edit']">编辑</el-button>
+          <el-button link type="primary" @click="handleDetail(scope.row)" v-hasPermi="['dd:pickupPoint:query']">详情</el-button>
+          <el-button link type="primary" @click="openEdit(scope.row)" v-hasPermi="['dd:pickupPoint:edit']">编辑</el-button>
           <el-button
             v-if="scope.row.status === 1"
             link
             type="danger"
-            icon="CircleClose"
             :loading="changingId === scope.row.id"
             @click="handleChangeStatus(scope.row, 0)"
             v-hasPermi="['dd:pickupPoint:status']"
@@ -72,7 +71,6 @@
             v-else
             link
             type="primary"
-            icon="CircleCheck"
             :loading="changingId === scope.row.id"
             @click="handleChangeStatus(scope.row, 1)"
             v-hasPermi="['dd:pickupPoint:status']"

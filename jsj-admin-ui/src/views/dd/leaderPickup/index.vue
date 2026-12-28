@@ -27,7 +27,6 @@
           <el-button
             link
             type="primary"
-            icon="Edit"
             @click="openEdit(scope.row)"
             v-hasPermi="['dd:leaderPickup:edit']"
           >编辑联系方式</el-button>
