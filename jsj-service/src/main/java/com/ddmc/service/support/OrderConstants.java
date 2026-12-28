@@ -61,6 +61,8 @@ public final class OrderConstants {
     public static final int MAX_REQUEST_ID_LENGTH = 64;
     /** 下单明确业务拒绝错误码（服务端确认未创建订单，前端据此清除暂存请求并提示业务错误） */
     public static final int ORDER_CREATE_REJECTED_CODE = 422;
+    /** 下单请求标识已关联已有订单错误码（订单可能已创建，前端不可按明确未创建处理） */
+    public static final int ORDER_REQUEST_ID_CONFLICT_CODE = 423;
     /** 列表分页默认/最大每页数量 */
     public static final int DEFAULT_PAGE_SIZE = 10;
     public static final int MAX_PAGE_SIZE = 50;

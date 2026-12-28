@@ -52,15 +52,22 @@ export const ORDER_SUBMIT_ERROR = {
   UNAUTHORIZED: 'UNAUTHORIZED',
   CONFIRM_REQUIRED: 'CONFIRM_REQUIRED',
   BUSINESS_REJECTED: 'BUSINESS_REJECTED',
+  ORDER_CONFLICT: 'ORDER_CONFLICT',
   NETWORK_FAILURE: 'NETWORK_FAILURE',
   RESULT_UNKNOWN: 'RESULT_UNKNOWN'
 }
 
-// 后端下单明确业务拒绝状态码（服务端确认未创建订单：参数/库存/商品状态/幂等标识冲突等）
+// 后端下单明确业务拒绝状态码（服务端确认未创建订单：参数/库存/商品状态等）
 export const ORDER_CREATE_REJECTED_CODE = 422
+// 请求标识已关联已有订单状态码（订单可能已创建，不可按明确未创建处理）
+export const ORDER_REQUEST_CONFLICT_CODE = 423
 
 export function classifyOrderSubmitError(e) {
   if (!e) return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
+  // 响应解析异常/空响应/非标准响应：无法确认订单是否创建，按结果未知处理
+  if (e.resultUnknown === true) {
+    return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
+  }
   const hasBizCode = e.code !== undefined && e.code !== null && e.code !== ''
   const bizCode = hasBizCode ? Number(e.code) : 0
   const statusCode = e.statusCode !== undefined && e.statusCode !== null ? Number(e.statusCode) : 0
@@ -71,6 +78,10 @@ export function classifyOrderSubmitError(e) {
   // 需要重新确认（服务端明确返回订单信息变化，未创建订单）
   if (bizCode === 409) {
     return ORDER_SUBMIT_ERROR.CONFIRM_REQUIRED
+  }
+  // 请求标识已关联已有订单：不可误判为明确未创建并清除原暂存请求
+  if (bizCode === ORDER_REQUEST_CONFLICT_CODE) {
+    return ORDER_SUBMIT_ERROR.ORDER_CONFLICT
   }
   // 后端业务响应：仅 422 表示明确业务拒绝且确认未创建订单；其他业务码（含 500/未知码）一律按结果未知保留原请求
   if (hasBizCode) {

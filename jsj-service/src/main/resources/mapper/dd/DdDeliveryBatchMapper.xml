@@ -288,5 +288,26 @@
           AND bo.is_delete = 0
         ORDER BY o.id ASC
     </select>
+    <!-- 批量查询批次商品快照汇总（异常反馈校验与展示用，基于订单明细历史快照） -->
+    <select id="selectFeedbackSkuSnapshots" resultType="com.ddmc.service.dto.feedback.FeedbackSkuSnapshotRow">
+        SELECT bo.batch_id,
+               oi.sku_id,
+               oi.spu_id,
+               MAX(oi.spu_name) AS spu_name,
+               MAX(oi.sku_name) AS sku_name,
+               MAX(oi.spec_text) AS spec_text,
+               MAX(oi.unit_name) AS unit_name,
+               MAX(oi.image_url) AS image_url,
+               SUM(oi.quantity) AS deliver_quantity
+        FROM dd_delivery_batch_order bo
+        JOIN dd_order_item oi ON oi.order_id = bo.order_id AND oi.is_delete = 0
+        WHERE bo.is_delete = 0
+          AND bo.batch_id IN
+          <foreach collection="batchIds" item="batchId" open="(" separator="," close=")">
+              #{batchId}
+          </foreach>
+        GROUP BY bo.batch_id, oi.sku_id, oi.spu_id
+        ORDER BY bo.batch_id ASC, oi.spu_id ASC, oi.sku_id ASC
+    </select>
 
 </mapper>

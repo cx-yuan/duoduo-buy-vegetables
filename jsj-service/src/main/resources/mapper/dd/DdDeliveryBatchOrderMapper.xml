@@ -20,5 +20,13 @@
             #{orderId}
         </foreach>
     </select>
+    <!-- 查询订单所属配送批次ID（核销前校验批次异常反馈使用） -->
+    <select id="selectBatchIdByOrderId" resultType="java.lang.Long">
+        SELECT batch_id
+        FROM dd_delivery_batch_order
+        WHERE order_id = #{orderId}
+          AND is_delete = 0
+        LIMIT 1
+    </select>
 
 </mapper>

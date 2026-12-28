@@ -30,4 +30,9 @@ public interface DdDeliveryBatchOrderMapper extends BaseMapper<DdDeliveryBatchOr
      */
     long countByOrderIds(@Param("orderIds") List<Long> orderIds);
 
+    /**
+     * 查询订单所属配送批次ID（核销前校验批次异常反馈使用）
+     */
+    Long selectBatchIdByOrderId(@Param("orderId") Long orderId);
+
 }

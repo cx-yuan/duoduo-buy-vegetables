@@ -860,7 +860,9 @@ public class OrderServiceImpl implements IOrderService {
         if (Objects.equals(existing.getRequestHash(), requestHash)) {
             return buildCreateResult(existing);
         }
-        throw new BusinessException("请求标识已使用，请勿重复提交不同订单内容");
+        // 请求标识已关联已有订单（但业务参数不同）：订单可能已创建，使用独立错误码，不可按明确未创建处理
+        throw new BusinessException("请求标识已使用，请勿重复提交不同订单内容",
+                OrderConstants.ORDER_REQUEST_ID_CONFLICT_CODE);
     }
 
     private String normalizeRequestId(String value) {

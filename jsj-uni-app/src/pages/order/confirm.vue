@@ -450,6 +450,13 @@ const handleSubmit = async () => {
           loadPreview(false)
         }
       })
+    } else if (errorCategory === ORDER_SUBMIT_ERROR.ORDER_CONFLICT) {
+      // 请求标识已关联已有订单：订单可能已创建，保留原暂存请求，不按明确未创建处理
+      uni.showModal({
+        title: '该请求已关联已有订单',
+        content: '该提交请求已关联已创建的订单，请前往“我的订单”查看，勿重复提交；如确认订单已创建，可点击“放弃恢复该请求”。',
+        showCancel: false
+      })
     } else if (errorCategory === ORDER_SUBMIT_ERROR.BUSINESS_REJECTED) {
       // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，清除暂存并刷新
       clearPendingRequest()

@@ -69,7 +69,7 @@
           <span>{{ scope.row.receiveTime ? parseTime(scope.row.receiveTime) : '—' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="170" align="center" fixed="right" class-name="small-padding fixed-width">
+      <el-table-column label="操作" width="230" align="center" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-button
             link
@@ -88,6 +88,14 @@
             @click="handleReceive(scope.row)"
             v-hasPermi="['dd:leaderDelivery:receive']"
           >确认收货</el-button>
+          <el-button
+            v-if="scope.row.status === 1 || scope.row.status === 2"
+            link
+            type="primary"
+            icon="Warning"
+            @click="goFeedback(scope.row)"
+            v-hasPermi="['dd:leaderFeedback:add']"
+          >异常反馈</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -192,6 +200,13 @@
           @click="handleReceive(detail)"
           v-hasPermi="['dd:leaderDelivery:receive']"
         >确认收货</el-button>
+        <el-button
+          v-if="detail.batchId && (detail.status === 1 || detail.status === 2)"
+          type="primary"
+          plain
+          @click="goFeedback(detail)"
+          v-hasPermi="['dd:leaderFeedback:add']"
+        >异常反馈</el-button>
         <el-button @click="detailOpen = false">关 闭</el-button>
       </template>
     </el-drawer>
@@ -330,6 +345,13 @@ function handleReceive(row: DeliveryBatchListVo | DeliveryBatchDetailVo) {
   }).catch(() => {
     // 取消操作
   })
+}
+
+function goFeedback(row: DeliveryBatchListVo | DeliveryBatchDetailVo) {
+  const batchId = (row as any).batchId
+  if (!batchId) return
+  // 自动带入当前配送批次，进入配送异常反馈页后直接打开新增反馈弹窗
+  proxy.$router.push({ path: '/leader-center/feedback', query: { batchId } })
 }
 
 loadPickupOptions()

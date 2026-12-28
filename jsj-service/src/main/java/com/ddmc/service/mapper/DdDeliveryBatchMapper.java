@@ -88,4 +88,9 @@ public interface DdDeliveryBatchMapper extends BaseMapper<DdDeliveryBatch> {
      */
     List<DeliveryBatchOrderVo> selectBatchOrders(@Param("batchId") Long batchId);
 
+    /**
+     * 批量查询批次商品快照汇总（异常反馈校验与展示用，基于订单明细历史快照）
+     */
+    List<com.ddmc.service.dto.feedback.FeedbackSkuSnapshotRow> selectFeedbackSkuSnapshots(@Param("batchIds") List<Long> batchIds);
+
 }

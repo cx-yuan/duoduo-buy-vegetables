@@ -33,29 +33,48 @@ const request = (options) => {
       data,
       header: { ...defaultHeader, ...header },
       success: (res) => {
-        const { statusCode, data: resData } = res
-        if (statusCode === 200) {
-          if (resData.code === 200) {
-            resolve(resData.data)
-          } else if (resData.code === 401) {
-            if (!skipAuthHandler) handleUnauthorized()
-            reject(resData)
-          } else {
-            if (!skipErrorToast) {
-              uni.showToast({ title: resData.msg || '请求失败', icon: 'none' })
-            }
-            reject(resData)
+        try {
+          if (!res || typeof res !== 'object') {
+            reject({ errMsg: 'invalid response', resultUnknown: true })
+            return
           }
-        } else if (statusCode === 401) {
-          if (!skipAuthHandler) handleUnauthorized()
-          reject(res)
-        } else {
-          reject(res)
+          const { statusCode, data: resData } = res
+          if (typeof statusCode !== 'number') {
+            reject({ errMsg: 'invalid response', resultUnknown: true })
+            return
+          }
+          if (statusCode === 200) {
+            // 空响应/非标准响应（缺少业务码等）：无法确认服务端是否已处理，按结果未知拒绝，保证 Promise 正常结束
+            if (!resData || typeof resData !== 'object' || Array.isArray(resData)
+              || resData.code === undefined || resData.code === null || resData.code === '') {
+              reject({ errMsg: 'invalid response', resultUnknown: true })
+              return
+            }
+            if (resData.code === 200) {
+              resolve(resData.data)
+            } else if (resData.code === 401) {
+              if (!skipAuthHandler) handleUnauthorized()
+              reject(resData)
+            } else {
+              if (!skipErrorToast) {
+                uni.showToast({ title: resData.msg || '请求失败', icon: 'none' })
+              }
+              reject(resData)
+            }
+          } else if (statusCode === 401) {
+            if (!skipAuthHandler) handleUnauthorized()
+            reject(res)
+          } else {
+            reject(res)
+          }
+        } catch (e) {
+          // 响应解析异常：同样无法确认服务端处理结果，按结果未知拒绝，避免 Promise 悬挂
+          reject({ errMsg: 'invalid response', resultUnknown: true })
         }
       },
       fail: (err) => {
         uni.showToast({ title: '网络异常', icon: 'none' })
-        reject(err)
+        reject(err && typeof err === 'object' ? err : { errMsg: String(err || 'request fail') })
       }
     })
   })

@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdDeliveryFeedbackMapper">
+
+    <!-- 团长可反馈异常的配送批次选项（仅本人所属自提点，配送中1/已收货2） -->
+    <select id="selectLeaderFeedbackBatchOptions" resultType="com.ddmc.service.dto.feedback.FeedbackBatchOptionVo">
+        SELECT b.id AS batch_id,
+               b.batch_no,
+               b.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status
+        FROM dd_delivery_batch b
+        JOIN dd_pickup_point p ON p.id = b.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        WHERE b.is_delete = 0
+          AND b.status IN (1, 2)
+        ORDER BY b.create_time DESC, b.id DESC
+    </select>
+
+    <!-- 统计批次内各SKU已反馈短缺+破损累计数量 -->
+    <select id="selectAbnormalQuantityBySku" resultType="com.ddmc.service.dto.feedback.FeedbackAbnormalSkuRow">
+        SELECT sku_id,
+               COALESCE(SUM(quantity), 0) AS quantity
+        FROM dd_delivery_feedback
+        WHERE batch_id = #{batchId}
+          AND is_delete = 0
+          AND feedback_type IN (1, 2)
+          AND sku_id IS NOT NULL
+        GROUP BY sku_id
+    </select>
+
+    <!-- 统计批次内指定SKU已反馈短缺+破损累计数量 -->
+    <select id="sumAbnormalQuantityBySku" resultType="java.lang.Integer">
+        SELECT COALESCE(SUM(quantity), 0)
+        FROM dd_delivery_feedback
+        WHERE batch_id = #{batchId}
+          AND sku_id = #{skuId}
+          AND is_delete = 0
+          AND feedback_type IN (1, 2)
+    </select>
+
+    <!-- 统计完全相同的异常反馈记录数量（防止重复提交） -->
+    <select id="countDuplicateFeedback" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_delivery_feedback
+        WHERE batch_id = #{batchId}
+          AND leader_id = #{leaderId}
+          AND feedback_type = #{feedbackType}
+          AND is_delete = 0
+        <choose>
+            <when test="skuId != null">
+                AND sku_id = #{skuId}
+            </when>
+            <otherwise>
+                AND sku_id IS NULL
+            </otherwise>
+        </choose>
+        <choose>
+            <when test="quantity != null">
+                AND quantity = #{quantity}
+            </when>
+            <otherwise>
+                AND quantity IS NULL
+            </otherwise>
+        </choose>
+          AND content = #{content}
+    </select>
+
+    <!-- 统计批次内短缺/破损异常反馈数量（未处理完成前限制核销） -->
+    <select id="countShortageDamageByBatchId" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_delivery_feedback
+        WHERE batch_id = #{batchId}
+          AND is_delete = 0
+          AND feedback_type IN (1, 2)
+    </select>
+
+    <!-- 团长端配送异常反馈列表（仅本人所属自提点） -->
+    <select id="selectLeaderFeedbackList" resultType="com.ddmc.service.dto.feedback.LeaderFeedbackListVo">
+        SELECT f.id AS feedback_id,
+               f.batch_id,
+               b.batch_no,
+               f.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               f.sku_id,
+               f.feedback_type,
+               f.quantity,
+               f.content,
+               f.leader_id,
+               l.leader_name,
+               f.create_time
+        FROM dd_delivery_feedback f
+        JOIN dd_delivery_batch b ON b.id = f.batch_id AND b.is_delete = 0
+        JOIN dd_pickup_point p ON p.id = f.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        LEFT JOIN dd_leader l ON l.id = f.leader_id
+        <where>
+            f.is_delete = 0
+            <if test="query.batchId != null">
+                AND f.batch_id = #{query.batchId}
+            </if>
+            <if test="query.pickupPointId != null">
+                AND f.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.feedbackType != null">
+                AND f.feedback_type = #{query.feedbackType}
+            </if>
+            <if test="query.feedbackDate != null and query.feedbackDate != ''">
+                AND f.create_time &gt;= #{query.feedbackDate}
+                AND f.create_time &lt; DATE_ADD(#{query.feedbackDate}, INTERVAL 1 DAY)
+            </if>
+        </where>
+        ORDER BY f.create_time DESC, f.id DESC
+    </select>
+
+    <!-- 团长端配送异常反馈详情（校验所属自提点归属） -->
+    <select id="selectLeaderFeedbackDetail" resultType="com.ddmc.service.dto.feedback.LeaderFeedbackDetailVo">
+        SELECT f.id AS feedback_id,
+               f.batch_id,
+               b.batch_no,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status AS batch_status,
+               f.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS pickup_point_address,
+               p.contact_name AS pickup_point_contact_name,
+               p.contact_phone AS pickup_point_contact_phone,
+               f.leader_id,
+               l.leader_name,
+               l.phone AS leader_phone,
+               su.user_name AS leader_user_name,
+               f.sku_id,
+               f.feedback_type,
+               f.quantity,
+               f.content,
+               f.create_time
+        FROM dd_delivery_feedback f
+        JOIN dd_delivery_batch b ON b.id = f.batch_id AND b.is_delete = 0
+        JOIN dd_pickup_point p ON p.id = f.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        LEFT JOIN dd_leader l ON l.id = f.leader_id
+        LEFT JOIN sys_user su ON su.user_id = l.user_id
+        WHERE f.id = #{feedbackId}
+          AND f.is_delete = 0
+    </select>
+
+    <!-- 后台配送异常反馈列表（批次编号/自提点/反馈团长/异常类型/反馈时间范围） -->
+    <select id="selectAdminFeedbackList" resultType="com.ddmc.service.dto.feedback.AdminFeedbackListVo">
+        SELECT f.id AS feedback_id,
+               f.batch_id,
+               b.batch_no,
+               f.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               f.leader_id,
+               l.leader_name,
+               f.sku_id,
+               f.feedback_type,
+               f.quantity,
+               f.content,
+               f.create_time
+        FROM dd_delivery_feedback f
+        JOIN dd_delivery_batch b ON b.id = f.batch_id AND b.is_delete = 0
+        LEFT JOIN dd_pickup_point p ON p.id = f.pickup_point_id AND p.is_delete = 0
+        LEFT JOIN dd_leader l ON l.id = f.leader_id
+        <where>
+            f.is_delete = 0
+            <if test="query.batchNo != null and query.batchNo != ''">
+                AND b.batch_no LIKE CONCAT('%', #{query.batchNo}, '%')
+            </if>
+            <if test="query.pickupPointId != null">
+                AND f.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.leaderId != null">
+                AND f.leader_id = #{query.leaderId}
+            </if>
+            <if test="query.feedbackType != null">
+                AND f.feedback_type = #{query.feedbackType}
+            </if>
+            <if test="query.beginTime != null and query.beginTime != ''">
+                AND f.create_time &gt;= #{query.beginTime}
+            </if>
+            <if test="query.endTime != null and query.endTime != ''">
+                AND f.create_time &lt;= #{query.endTime}
+            </if>
+        </where>
+        ORDER BY f.create_time DESC, f.id DESC
+    </select>
+
+    <!-- 后台配送异常反馈详情（批次/自提点/反馈团长/异常反馈信息） -->
+    <select id="selectAdminFeedbackDetail" resultType="com.ddmc.service.dto.feedback.AdminFeedbackDetailVo">
+        SELECT f.id AS feedback_id,
+               f.batch_id,
+               b.batch_no,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status AS batch_status,
+               b.dispatch_time,
+               b.receive_time,
+               f.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS pickup_point_address,
+               p.contact_name AS pickup_point_contact_name,
+               p.contact_phone AS pickup_point_contact_phone,
+               f.leader_id,
+               l.leader_name,
+               l.phone AS leader_phone,
+               su.user_name AS leader_user_name,
+               f.sku_id,
+               f.feedback_type,
+               f.quantity,
+               f.content,
+               f.create_time
+        FROM dd_delivery_feedback f
+        JOIN dd_delivery_batch b ON b.id = f.batch_id AND b.is_delete = 0
+        LEFT JOIN dd_pickup_point p ON p.id = f.pickup_point_id AND p.is_delete = 0
+        LEFT JOIN dd_leader l ON l.id = f.leader_id
+        LEFT JOIN sys_user su ON su.user_id = l.user_id
+        WHERE f.id = #{feedbackId}
+          AND f.is_delete = 0
+    </select>
+
+</mapper>

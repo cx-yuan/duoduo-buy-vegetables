@@ -11,6 +11,9 @@ import com.ddmc.service.dto.verify.LeaderVerifyLogListVo;
 import com.ddmc.service.dto.verify.LeaderVerifyLogQuery;
 import com.ddmc.service.dto.verify.PickupVerifyOrderVo;
 import com.ddmc.service.dto.verify.PickupVerifyResultVo;
+import com.ddmc.service.mapper.DdDeliveryBatchMapper;
+import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
+import com.ddmc.service.mapper.DdDeliveryFeedbackMapper;
 import com.ddmc.service.mapper.DdLeaderMapper;
 import com.ddmc.service.mapper.DdOrderItemMapper;
 import com.ddmc.service.mapper.DdOrderMapper;
@@ -87,6 +90,12 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     @Resource
     private DdPickupPointMapper ddPickupPointMapper;
     @Resource
+    private DdDeliveryBatchMapper ddDeliveryBatchMapper;
+    @Resource
+    private DdDeliveryBatchOrderMapper ddDeliveryBatchOrderMapper;
+    @Resource
+    private DdDeliveryFeedbackMapper ddDeliveryFeedbackMapper;
+    @Resource
     private DdOrderMapper ddOrderMapper;
     @Resource
     private DdOrderItemMapper ddOrderItemMapper;
@@ -133,6 +142,7 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
         if (ddOrderMapper.countReceivedBatchByOrderId(order.getId()) <= 0) {
             throw new BusinessException("订单关联配送批次尚未确认收货，暂不可核销");
         }
+        requireNoShortageDamageFeedback(order.getId());
         return buildVerifyOrderVo(order);
     }
 
@@ -172,6 +182,15 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
                 : ddPickupPointMapper.lockById(snapshot.getPickupPointId());
         if (lockedPoint == null || !Objects.equals(lockedPoint.getLeaderId(), lockedLeader.getId())) {
             throw new BusinessException(PICKUP_CODE_INVALID_MSG);
+        }
+        // 与异常反馈提交保持统一锁序：dd_leader -> dd_pickup_point -> dd_delivery_batch -> dd_order；
+        // 所属配送批次存在商品短缺/破损异常反馈且未处理完成前，不允许核销
+        Long batchId = ddDeliveryBatchOrderMapper.selectBatchIdByOrderId(snapshot.getId());
+        if (batchId != null) {
+            ddDeliveryBatchMapper.lockBatchById(batchId);
+            if (ddDeliveryFeedbackMapper.countShortageDamageByBatchId(batchId) > 0) {
+                throw new BusinessException("该订单所属配送批次存在商品短缺或破损异常，未处理完成前暂不可核销");
+            }
         }
         // 锁定订单行并基于最新数据复核订单ID、提货码对应关系、归属、支付状态及订单状态
         DdOrder order = ddOrderMapper.lockById(snapshot.getId());
@@ -367,6 +386,16 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     }
 
     // ==================== 内部方法 ====================
+
+    /**
+     * 校验订单所属配送批次不存在未处理完成的商品短缺/破损异常反馈
+     */
+    private void requireNoShortageDamageFeedback(Long orderId) {
+        Long batchId = ddDeliveryBatchOrderMapper.selectBatchIdByOrderId(orderId);
+        if (batchId != null && ddDeliveryFeedbackMapper.countShortageDamageByBatchId(batchId) > 0) {
+            throw new BusinessException("该订单所属配送批次存在商品短缺或破损异常，未处理完成前暂不可核销");
+        }
+    }
 
     /**
      * 按团长账户限流（复用现有 Redis：Lua 脚本原子完成计数与过期时间设置，历史无限期键会被补设过期）
