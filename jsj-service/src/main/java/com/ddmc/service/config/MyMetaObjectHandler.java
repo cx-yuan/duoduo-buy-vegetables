@@ -5,21 +5,48 @@ import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Date;
 
 /**
  * MyBatis-Plus 自动填充 createTime / updateTime
+ *
+ * <p>实体时间字段存在 Date 与 LocalDateTime 两种类型，按字段类型分别填充。</p>
  */
 @Component
 public class MyMetaObjectHandler implements MetaObjectHandler {
 
     @Override
     public void insertFill(MetaObject metaObject) {
-        this.strictInsertFill(metaObject, "createTime", LocalDateTime::now, LocalDateTime.class);
-        this.strictInsertFill(metaObject, "updateTime", LocalDateTime::now, LocalDateTime.class);
+        fillIfNull(metaObject, "createTime");
+        fillIfNull(metaObject, "updateTime");
     }
 
     @Override
     public void updateFill(MetaObject metaObject) {
-        this.strictUpdateFill(metaObject, "updateTime", LocalDateTime::now, LocalDateTime.class);
+        fill(metaObject, "updateTime");
+    }
+
+    private void fillIfNull(MetaObject metaObject, String fieldName) {
+        if (metaObject == null || !metaObject.hasSetter(fieldName)) {
+            return;
+        }
+        if (metaObject.getValue(fieldName) != null) {
+            return;
+        }
+        fill(metaObject, fieldName);
+    }
+
+    private void fill(MetaObject metaObject, String fieldName) {
+        if (metaObject == null || !metaObject.hasSetter(fieldName)) {
+            return;
+        }
+        Class<?> setterType = metaObject.getSetterType(fieldName);
+        if (LocalDateTime.class.isAssignableFrom(setterType)) {
+            metaObject.setValue(fieldName, LocalDateTime.now());
+        } else if (java.sql.Timestamp.class.isAssignableFrom(setterType)) {
+            metaObject.setValue(fieldName, new java.sql.Timestamp(System.currentTimeMillis()));
+        } else if (Date.class.isAssignableFrom(setterType)) {
+            metaObject.setValue(fieldName, new Date());
+        }
     }
 }

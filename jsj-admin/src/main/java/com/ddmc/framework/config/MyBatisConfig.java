@@ -9,7 +9,10 @@ import javax.sql.DataSource;
 import org.apache.ibatis.io.VFS;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.boot.autoconfigure.SpringBootVFS;
+import com.baomidou.mybatisplus.autoconfigure.MybatisPlusProperties;
+import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -114,7 +117,8 @@ public class MyBatisConfig
     }
 
     @Bean
-    public SqlSessionFactory sqlSessionFactory(DataSource dataSource) throws Exception
+    public SqlSessionFactory sqlSessionFactory(DataSource dataSource,
+                                               ObjectProvider<MybatisPlusProperties> mybatisPlusPropertiesProvider) throws Exception
     {
         String typeAliasesPackage = env.getProperty("mybatis.typeAliasesPackage");
         String mapperLocations = env.getProperty("mybatis.mapperLocations");
@@ -129,6 +133,25 @@ public class MyBatisConfig
         sessionFactory.setTypeAliasesPackage(typeAliasesPackage);
         sessionFactory.setMapperLocations(resolveMapperLocations(StringUtils.split(mapperLocations, ",")));
         sessionFactory.setConfigLocation(new DefaultResourceLoader().getResource(configLocation));
+
+        // 显式设置 GlobalConfig：注册 createTime/updateTime 自动填充处理器，避免插入时时间字段为 NULL
+        MybatisPlusProperties plusProperties = mybatisPlusPropertiesProvider.getIfAvailable();
+        GlobalConfig globalConfig = plusProperties != null && plusProperties.getGlobalConfig() != null
+                ? plusProperties.getGlobalConfig() : new GlobalConfig();
+        GlobalConfig.DbConfig dbConfig = globalConfig.getDbConfig();
+        if (dbConfig == null)
+        {
+            dbConfig = new GlobalConfig.DbConfig();
+            globalConfig.setDbConfig(dbConfig);
+        }
+        if (!StringUtils.isNotEmpty(dbConfig.getLogicDeleteField()))
+        {
+            dbConfig.setLogicDeleteField("isDelete");
+            dbConfig.setLogicDeleteValue("1");
+            dbConfig.setLogicNotDeleteValue("0");
+        }
+        globalConfig.setMetaObjectHandler(new AdminMetaObjectHandler());
+        sessionFactory.setGlobalConfig(globalConfig);
         return sessionFactory.getObject();
     }
 }
