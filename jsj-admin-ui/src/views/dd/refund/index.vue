@@ -387,6 +387,7 @@
 
 <script setup lang="ts" name="DdRefund">
 import { useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import { listAdminRefunds, getAdminRefund, auditRefund, executeRefund, getRefundProofBlob } from '@/api/dd/refund'
 import { listConsumer } from '@/api/dd/consumer'
 import { listPickupPoint } from '@/api/dd/pickup'
@@ -745,12 +746,18 @@ onBeforeUnmount(() => {
 })
 
 const route = useRoute()
-// 支持工作台通过路由查询参数带入退款状态筛选（0待审核 1审核通过 2已拒绝 3已退款）
-const routeStatus = route.query && route.query.status
-if (routeStatus !== undefined && routeStatus !== null && routeStatus !== ''
-  && ['0', '1', '2', '3'].includes(String(routeStatus))) {
-  queryParams.status = String(routeStatus)
+// 支持工作台通过路由查询参数带入退款状态筛选（0待审核 1审核通过 2已拒绝 3已退款）；
+// KeepAlive 缓存页面重复进入时同样应用筛选、重置分页并刷新数据
+function applyRouteQuery(query: Record<string, any>) {
+  const status = queryValue(query, 'status')
+  if (!['0', '1', '2', '3'].includes(status)) return false
+  queryParams.status = status
+  queryParams.pageNum = 1
+  return true
 }
+
+applyRouteQuery(route.query as Record<string, any>)
+useRouteQuerySync('/mall/refund', applyRouteQuery, getList)
 
 searchConsumers('')
 searchPickupPoints('')

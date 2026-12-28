@@ -253,6 +253,7 @@
 
 <script setup lang="ts" name="DdStock">
 import { useRouter, useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import {
   listStock,
   listStockCategoryOptions,
@@ -491,12 +492,18 @@ function submitAction() {
   })
 }
 
-// 支持工作台通过路由查询参数带入库存状态筛选（0未初始化 1缺货 2库存预警 3库存正常）
-const routeStockStatus = route.query && route.query.stockStatus
-if (routeStockStatus !== undefined && routeStockStatus !== null && routeStockStatus !== ''
-  && ['0', '1', '2', '3'].includes(String(routeStockStatus))) {
-  queryParams.value.stockStatus = String(routeStockStatus)
+// 支持工作台通过路由查询参数带入库存状态筛选（0未初始化 1缺货 2库存预警 3库存正常）；
+// KeepAlive 缓存页面重复进入时同样应用筛选、重置分页并刷新数据
+function applyRouteQuery(query: Record<string, any>) {
+  const stockStatus = queryValue(query, 'stockStatus')
+  if (!['0', '1', '2', '3'].includes(stockStatus)) return false
+  queryParams.value.stockStatus = stockStatus
+  queryParams.value.pageNum = 1
+  return true
 }
+
+applyRouteQuery(route.query as Record<string, any>)
+useRouteQuerySync('/dd/stock', applyRouteQuery, getList)
 
 getCategoryOptions()
 getList()

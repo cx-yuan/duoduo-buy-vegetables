@@ -305,6 +305,7 @@
 
 <script setup lang="ts" name="DdLeaderVerify">
 import { useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import { queryPickupOrder, verifyPickupOrder, listLeaderVerifyLogs, getLeaderVerifyLog } from '@/api/dd/verify'
 import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import { formatCent } from '@/utils/money'
@@ -604,11 +605,19 @@ function handleTabChange(name: string | number) {
   }
 }
 
-// 支持工作台通过路由查询参数直接进入核销记录标签页
-if (route.query && route.query.tab === 'log') {
+// 支持工作台通过路由查询参数直接进入核销记录标签页；
+// KeepAlive 缓存页面重复进入时同样切换标签、重置分页并刷新核销记录
+function applyRouteQuery(query: Record<string, any>) {
+  if (queryValue(query, 'tab') !== 'log') return false
   activeTab.value = 'log'
+  logQuery.pageNum = 1
+  return true
+}
+
+if (applyRouteQuery(route.query as Record<string, any>)) {
   getLogList()
 }
+useRouteQuerySync('/leader-center/verify', applyRouteQuery, getLogList)
 
 loadPickupOptions()
 </script>

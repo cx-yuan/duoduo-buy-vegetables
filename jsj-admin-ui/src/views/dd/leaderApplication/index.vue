@@ -277,6 +277,7 @@
 
 <script setup lang="ts" name="DdLeaderApplication">
 import { useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import {
   listLeaderApplication,
   getLeaderApplication,
@@ -495,12 +496,18 @@ function submitReject() {
   })
 }
 
-// 支持工作台通过路由查询参数带入审核状态筛选（0待审核 1通过 2拒绝）
-const routeAuditStatus = route.query && route.query.auditStatus
-if (routeAuditStatus !== undefined && routeAuditStatus !== null && routeAuditStatus !== ''
-  && ['0', '1', '2'].includes(String(routeAuditStatus))) {
-  queryParams.value.auditStatus = String(routeAuditStatus)
+// 支持工作台通过路由查询参数带入审核状态筛选（0待审核 1通过 2拒绝）；
+// KeepAlive 缓存页面重复进入时同样应用筛选、重置分页并刷新数据
+function applyRouteQuery(query: Record<string, any>) {
+  const auditStatus = queryValue(query, 'auditStatus')
+  if (!['0', '1', '2'].includes(auditStatus)) return false
+  queryParams.value.auditStatus = auditStatus
+  queryParams.value.pageNum = 1
+  return true
 }
+
+applyRouteQuery(route.query as Record<string, any>)
+useRouteQuerySync('/consumer/leaderApplication', applyRouteQuery, getList)
 
 getList()
 </script>

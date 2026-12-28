@@ -215,6 +215,7 @@
 
 <script setup lang="ts" name="DdLeaderDelivery">
 import { useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import { listLeaderDeliveryBatches, getLeaderDeliveryBatch, receiveLeaderDeliveryBatch } from '@/api/dd/delivery'
 import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import type {
@@ -356,12 +357,18 @@ function goFeedback(row: DeliveryBatchListVo | DeliveryBatchDetailVo) {
   proxy.$router.push({ path: '/leader-center/feedback', query: { batchId } })
 }
 
-// 支持工作台通过路由查询参数带入批次状态筛选（0待配送 1配送中 2已收货）
-const routeStatus = route.query && route.query.status
-if (routeStatus !== undefined && routeStatus !== null && routeStatus !== ''
-  && ['0', '1', '2'].includes(String(routeStatus))) {
-  queryParams.status = String(routeStatus)
+// 支持工作台通过路由查询参数带入批次状态筛选（0待配送 1配送中 2已收货）；
+// KeepAlive 缓存页面重复进入时同样应用筛选、重置分页并刷新数据
+function applyRouteQuery(query: Record<string, any>) {
+  const status = queryValue(query, 'status')
+  if (!['0', '1', '2'].includes(status)) return false
+  queryParams.status = status
+  queryParams.pageNum = 1
+  return true
 }
+
+applyRouteQuery(route.query as Record<string, any>)
+useRouteQuerySync('/leader-center/delivery', applyRouteQuery, getList)
 
 loadPickupOptions()
 getList()

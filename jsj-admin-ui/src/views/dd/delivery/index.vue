@@ -402,6 +402,8 @@
 </template>
 
 <script setup lang="ts" name="DdDelivery">
+import { useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import { listPendingGroups, getPendingGroupDetail, createDeliveryBatch, listDeliveryBatch, dispatchDeliveryBatch } from '@/api/dd/delivery'
 import DeliveryBatchDetailDrawer from './components/DeliveryBatchDetailDrawer.vue'
 import { listPickupPoint } from '@/api/dd/pickup'
@@ -680,6 +682,38 @@ function handleDispatch(row: DeliveryBatchListVo | DeliveryBatchDetailVo) {
 }
 
 searchPickupPoints('')
+const route = useRoute()
+// 支持工作台通过路由查询参数带入标签页与批次状态（tab=pending|batch，status=0待配送 1配送中 2已收货）；
+// KeepAlive 缓存页面重复进入时同样应用筛选、重置分页并刷新对应列表
+function applyRouteQuery(query: Record<string, any>) {
+  const tab = queryValue(query, 'tab')
+  const status = queryValue(query, 'status')
+  const validStatus = ['0', '1', '2'].includes(status) ? status : ''
+  if (tab !== 'pending' && tab !== 'batch' && !validStatus) return false
+  if (tab === 'batch' || validStatus) {
+    activeTab.value = 'batch'
+    batchQuery.pageNum = 1
+    if (validStatus) {
+      batchQuery.status = validStatus
+    }
+  } else {
+    activeTab.value = 'pending'
+    pendingQuery.pageNum = 1
+  }
+  return true
+}
+
+function reloadByRoute() {
+  if (activeTab.value === 'batch') {
+    getBatchList()
+  } else {
+    getPendingList()
+  }
+}
+
+applyRouteQuery(route.query as Record<string, any>)
+useRouteQuerySync('/mall/delivery', applyRouteQuery, reloadByRoute)
+
 getPendingList()
 getBatchList()
 </script>

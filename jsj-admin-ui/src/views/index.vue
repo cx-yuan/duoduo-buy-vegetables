@@ -14,7 +14,7 @@
 
 <script setup lang="ts" name="Index">
 import { computed } from 'vue'
-import { useUserStore } from '@/store/modules/user'
+import useUserStore from '@/store/modules/user'
 import PlatformDashboard from '@/views/dashboard/PlatformDashboard.vue'
 import LeaderDashboard from '@/views/dashboard/LeaderDashboard.vue'
 

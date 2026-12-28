@@ -1,8 +1,14 @@
 # Scaffolding-v2 项目索引
 
+> **最新说明（2026-12-28）：** 本文档为脚手架早期版本索引，部分端口、库名与目录描述已过时，**最新准确信息以根目录 [README.md](../README.md) 为准**：
+> - 实际模块：`generator`、`jsj-admin`（:8080）、`jsj-admin-ui`（dev :80）、`jsj-mini`（HTTP **8881**，WS :9001/ws）、`jsj-uni-app`、`jsj-common`、`jsj-service`、`sql/`、`doc/`；当前工作区不存在 `jsj-mini-app` 目录。
+> - `jsj-admin` 与 `jsj-mini` 共用 `ddmc` 数据库（非 `ry-vue` / `jsj_mini` 双库），配置见 `jsj-service/src/main/resources/application-common.yml`。
+> - 数据库脚本执行顺序：`admin.sql` → `mini.sql`（指定 `ddmc`）→ `V001`、`V002`（指定 `ddmc`）→ `V003`~`V019`，详见 README 第三节。
+> - 三端联动人工验收见 [acceptance-checklist.md](acceptance-checklist.md)。
+
 > 全栈多平台脚手架 — 业务域与实现说明  
 > 根路径：`D:\code\living_code\脚手架\scaffolding`  
-> 最后更新：2026-08-08
+> 最后更新：2026-08-08（历史版本）
 
 ---
 

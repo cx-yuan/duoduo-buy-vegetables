@@ -225,6 +225,7 @@
 
 <script setup lang="ts" name="DdLeaderOrder">
 import { useRoute } from 'vue-router'
+import { useRouteQuerySync, queryValue } from '@/utils/routeQuery'
 import { listLeaderOrders, getLeaderOrder } from '@/api/dd/delivery'
 import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import { formatCent } from '@/utils/money'
@@ -334,12 +335,18 @@ function openDetail(row: LeaderOrderListVo) {
   })
 }
 
-// 支持工作台通过路由查询参数带入订单状态筛选（仅支持 3待自提 4已完成）
-const routeOrderStatus = route.query && route.query.orderStatus
-if (routeOrderStatus !== undefined && routeOrderStatus !== null && routeOrderStatus !== ''
-  && ['3', '4'].includes(String(routeOrderStatus))) {
-  queryParams.orderStatus = String(routeOrderStatus)
+// 支持工作台通过路由查询参数带入订单状态筛选（仅支持 3待自提 4已完成）；
+// KeepAlive 缓存页面重复进入时同样应用筛选、重置分页并刷新数据
+function applyRouteQuery(query: Record<string, any>) {
+  const orderStatus = queryValue(query, 'orderStatus')
+  if (!['3', '4'].includes(orderStatus)) return false
+  queryParams.orderStatus = orderStatus
+  queryParams.pageNum = 1
+  return true
 }
+
+applyRouteQuery(route.query as Record<string, any>)
+useRouteQuerySync('/leader-center/order', applyRouteQuery, getList)
 
 loadPickupOptions()
 getList()

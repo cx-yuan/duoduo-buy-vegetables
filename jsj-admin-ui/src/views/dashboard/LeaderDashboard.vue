@@ -8,7 +8,9 @@
           <span class="sub-dot">·</span>
           联系电话：{{ data.phone || '—' }}
           <span class="sub-dot">·</span>
-          统计范围：{{ data.statDate }} 自然日（{{ data.timezone }}）
+          今日核销统计日期：{{ data.todayVerifyDate || data.statDate }}（{{ data.timezone }}）
+          <span class="sub-dot">·</span>
+          待办与累计指标为当前实时数据
           <span class="sub-dot">·</span>
           数据更新于 {{ data.updateTime || '—' }}
         </p>
@@ -159,9 +161,9 @@ const metricCards = computed(() => {
   return [
     {
       key: 'pendingReceive',
-      label: '待收货配送批次',
+      label: '当前待收货批次',
       value: d.pendingReceiveBatchCount ?? 0,
-      sub: '配送中且尚未确认收货的批次',
+      sub: '配送中且尚未确认收货的批次（当前实时）',
       tone: 'green',
       icon: Van,
       path: '/leader-center/delivery?status=1',
@@ -169,9 +171,9 @@ const metricCards = computed(() => {
     },
     {
       key: 'pendingPickup',
-      label: '待自提订单',
+      label: '当前待自提订单',
       value: d.pendingPickupOrderCount ?? 0,
-      sub: '待自提且已支付（可直接核销不含退款处理中订单）',
+      sub: '待自提且已支付（当前实时，可直接核销不含退款处理中订单）',
       tone: blocked > 0 ? 'orange' : 'blue',
       icon: List,
       path: '/leader-center/order?orderStatus=3',
@@ -179,9 +181,9 @@ const metricCards = computed(() => {
     },
     {
       key: 'completed',
-      label: '已完成订单',
+      label: '累计已完成订单',
       value: d.completedOrderCount ?? 0,
-      sub: '已提货核销完成的订单',
+      sub: '历史累计已提货核销完成的订单',
       tone: 'slate',
       icon: Checked,
       path: '/leader-center/order?orderStatus=4',

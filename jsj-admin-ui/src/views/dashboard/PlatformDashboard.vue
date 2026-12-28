@@ -5,11 +5,13 @@
         <h2 class="dashboard-title">平台运营工作台</h2>
         <p class="dashboard-sub">
           <template v-if="data">
-            统计范围：{{ data.statDate }} 自然日（{{ data.timezone }}，{{ data.statStartTime }} ~ {{ data.statEndTime }}）
+            今日统计日期：{{ data.statDate }} 自然日（{{ data.timezone }}，{{ data.statStartTime }} ~ {{ data.statEndTime }}）
+            <span class="sub-dot">·</span>
+            销售/订单指标为今日统计，待办与商品/库存概况为当前实时数据
             <span class="sub-dot">·</span>
             数据更新于 {{ data.updateTime || '—' }}
           </template>
-          <template v-else>平台销售、订单、商品、库存与运营待办实时汇总</template>
+          <template v-else>今日销售、订单统计与当前待办、商品、库存概况</template>
         </p>
       </div>
       <el-button type="primary" plain :loading="loading" icon="Refresh" @click="loadData">刷新数据</el-button>
@@ -53,7 +55,7 @@
               <div class="panel-header">
                 <div class="panel-header-main">
                   <span class="panel-title">销售趋势</span>
-                  <span class="panel-desc">按自然日统计，净销售金额 = 支付金额 - 退款金额（允许为负）</span>
+                  <span class="panel-desc">按自然日统计（近7天 / 近30天），净销售金额 = 支付金额 - 退款金额（允许为负）</span>
                 </div>
                 <el-button-group size="small">
                   <el-button :type="activeRange === '7d' ? 'primary' : 'default'" @click="activeRange = '7d'">近7天</el-button>
@@ -72,8 +74,8 @@
             <template #header>
               <div class="panel-header">
                 <div class="panel-header-main">
-                  <span class="panel-title">运营待办</span>
-                  <span class="panel-desc">点击进入对应处理页面</span>
+                  <span class="panel-title">当前运营待办</span>
+                  <span class="panel-desc">实时待处理数据，点击进入对应处理页面</span>
                 </div>
               </div>
             </template>
@@ -183,7 +185,7 @@ const coreCards = computed(() => {
       key: 'orders',
       label: '今日订单数量',
       value: String(d.orderCount ?? 0),
-      sub: `今日创建订单 · 支付订单 ${d.paidOrderCount ?? 0} 单`,
+      sub: `按创建时间统计 · 今日支付订单 ${d.paidOrderCount ?? 0} 单`,
       tone: 'slate',
       icon: Tickets,
       negative: false
@@ -197,43 +199,43 @@ const todoItems = computed(() => {
   return [
     {
       key: 'delivery',
-      label: '待配送订单',
+      label: '当前待配送订单',
       desc: '已支付待配送，需创建批次并发货',
       count: d.pendingDeliveryOrderCount ?? 0,
       warning: (d.pendingDeliveryOrderCount || 0) > 0,
-      path: '/dd/delivery'
+      path: '/mall/delivery?tab=pending'
     },
     {
       key: 'stockWarning',
-      label: '库存预警',
-      desc: '库存低于或等于预警值的 SKU',
+      label: '当前库存预警 SKU',
+      desc: '已初始化库存且 0 < 库存 ≤ 预警值',
       count: d.stockWarningSkuCount ?? 0,
       warning: (d.stockWarningSkuCount || 0) > 0,
       path: '/dd/stock?stockStatus=2'
     },
     {
       key: 'stockOut',
-      label: '缺货商品',
-      desc: '已初始化库存且当前库存为 0 的 SKU',
+      label: '当前缺货 SKU',
+      desc: '已初始化库存且当前库存 ≤ 0',
       count: d.outOfStockSkuCount ?? 0,
       warning: (d.outOfStockSkuCount || 0) > 0,
       path: '/dd/stock?stockStatus=1'
     },
     {
       key: 'refund',
-      label: '待审核退款',
+      label: '当前待审核退款',
       desc: '消费者提交的售后退款申请待审核',
       count: d.pendingRefundCount ?? 0,
       warning: (d.pendingRefundCount || 0) > 0,
-      path: '/dd/refund?status=0'
+      path: '/mall/refund?status=0'
     },
     {
       key: 'leaderApply',
-      label: '待审核团长入驻',
+      label: '当前待审核团长入驻',
       desc: '团长入驻申请待审核',
       count: d.pendingLeaderApplicationCount ?? 0,
       warning: (d.pendingLeaderApplicationCount || 0) > 0,
-      path: '/dd/leaderApplication?auditStatus=0'
+      path: '/consumer/leaderApplication?auditStatus=0'
     }
   ]
 })
@@ -244,38 +246,38 @@ const overviewCards = computed(() => {
   return [
     {
       key: 'spu',
-      label: '商品 SPU 数量',
+      label: '当前商品 SPU 数量',
       value: d.spuCount ?? 0,
-      sub: '未逻辑删除的商品 SPU',
+      sub: '未逻辑删除的商品 SPU（累计）',
       icon: Goods,
       path: '/dd/product',
       warning: false
     },
     {
       key: 'stockWarning',
-      label: '库存预警 SKU',
+      label: '当前库存预警 SKU',
       value: d.stockWarningSkuCount ?? 0,
-      sub: '0 < 当前库存 ≤ 预警值',
+      sub: '已初始化库存 · 0 < 当前库存 ≤ 预警值',
       icon: Warning,
       path: '/dd/stock?stockStatus=2',
       warning: (d.stockWarningSkuCount || 0) > 0
     },
     {
       key: 'stockOut',
-      label: '缺货 SKU',
+      label: '当前缺货 SKU',
       value: d.outOfStockSkuCount ?? 0,
-      sub: '已初始化且当前库存 ≤ 0',
+      sub: '已初始化库存 · 当前库存 ≤ 0',
       icon: CircleClose,
       path: '/dd/stock?stockStatus=1',
       warning: (d.outOfStockSkuCount || 0) > 0
     },
     {
       key: 'delivery',
-      label: '待配送订单',
+      label: '当前待配送订单',
       value: d.pendingDeliveryOrderCount ?? 0,
-      sub: '订单待配送且已支付',
+      sub: '已支付且待配送（order_status=1 且 pay_status=1）',
       icon: Van,
-      path: '/dd/delivery',
+      path: '/mall/delivery?tab=pending',
       warning: (d.pendingDeliveryOrderCount || 0) > 0
     }
   ]
