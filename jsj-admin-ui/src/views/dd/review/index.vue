@@ -138,6 +138,8 @@
             link
             type="danger"
             icon="Hide"
+            :loading="isSubmitting(scope.row.reviewId)"
+            :disabled="isSubmitting(scope.row.reviewId)"
             @click="handleStatus(scope.row, 0)"
             v-hasPermi="['dd:review:status']"
           >隐藏</el-button>
@@ -146,6 +148,8 @@
             link
             type="primary"
             icon="View"
+            :loading="isSubmitting(scope.row.reviewId)"
+            :disabled="isSubmitting(scope.row.reviewId)"
             @click="handleStatus(scope.row, 1)"
             v-hasPermi="['dd:review:status']"
           >显示</el-button>
@@ -238,12 +242,16 @@
           v-if="detail.reviewId && detail.status === 1"
           type="danger"
           plain
+          :loading="isSubmitting(detail.reviewId)"
+          :disabled="isSubmitting(detail.reviewId)"
           @click="handleStatus(detail, 0)"
           v-hasPermi="['dd:review:status']"
         >隐藏评价</el-button>
         <el-button
           v-if="detail.reviewId && detail.status === 0"
           type="primary"
+          :loading="isSubmitting(detail.reviewId)"
+          :disabled="isSubmitting(detail.reviewId)"
           @click="handleStatus(detail, 1)"
           v-hasPermi="['dd:review:status']"
         >显示评价</el-button>
@@ -286,6 +294,14 @@ const consumerLoading = ref<boolean>(false)
 const detailOpen = ref<boolean>(false)
 const detailLoading = ref<boolean>(false)
 const detail = ref<AdminReviewDetailVo>({})
+// 当前抽屉对应的评价ID，用于校验异步详情响应归属，避免快速切换/关闭抽屉后旧响应覆盖
+const currentDetailId = ref<string>('')
+// 列表、消费者远程搜索、评价详情的请求时序号：仅最新一次请求的响应允许落地
+let listSeq = 0
+let consumerSeq = 0
+let detailSeq = 0
+// 正在提交显示/隐藏操作的评价ID，防止重复提交
+const submittingMap = reactive<Record<string, boolean>>({})
 
 const queryParams = reactive<AdminReviewQueryParams>({
   pageNum: 1,
@@ -326,17 +342,22 @@ function searchConsumers(keyword?: string) {
       params.nickname = kw
     }
   }
+  const seq = ++consumerSeq
   consumerLoading.value = true
   listConsumer(params).then(response => {
+    if (seq !== consumerSeq) return
     consumerOptions.value = response.rows || []
   }).catch(() => {
     // 请求异常已由全局拦截器提示
   }).finally(() => {
-    consumerLoading.value = false
+    if (seq === consumerSeq) {
+      consumerLoading.value = false
+    }
   })
 }
 
 function getList() {
+  const seq = ++listSeq
   loading.value = true
   const params: AdminReviewQueryParams = { ...queryParams }
   if (params.score === '') params.score = undefined
@@ -346,11 +367,14 @@ function getList() {
     params.endTime = dateRange.value[1] + ' 23:59:59'
   }
   listAdminReviews(params).then(response => {
+    if (seq !== listSeq) return
     reviewList.value = response.rows || []
     total.value = response.total || 0
     loading.value = false
   }).catch(() => {
-    loading.value = false
+    if (seq === listSeq) {
+      loading.value = false
+    }
   })
 }
 
@@ -368,14 +392,27 @@ function resetQuery() {
   handleQuery()
 }
 
+// 使进行中的详情请求失效（快速切换详情或关闭抽屉时调用）
+function invalidateDetail() {
+  detailSeq++
+  currentDetailId.value = ''
+  detailLoading.value = false
+}
+
 function loadDetail(reviewId: string) {
+  const seq = ++detailSeq
+  currentDetailId.value = reviewId
   detailLoading.value = true
   getAdminReview(reviewId).then(response => {
+    // 仅当前最新请求且抽屉仍打开并指向同一评价时才允许覆盖详情
+    if (seq !== detailSeq || !detailOpen.value || currentDetailId.value !== reviewId) return
     detail.value = response.data || {}
   }).catch(() => {
     // 请求异常已由全局拦截器提示
   }).finally(() => {
-    detailLoading.value = false
+    if (seq === detailSeq) {
+      detailLoading.value = false
+    }
   })
 }
 
@@ -386,27 +423,46 @@ function openDetail(row: AdminReviewListVo) {
   loadDetail(row.reviewId)
 }
 
+function isSubmitting(reviewId?: string) {
+  return !!(reviewId && submittingMap[String(reviewId)])
+}
+
 function handleStatus(row: AdminReviewListVo | AdminReviewDetailVo, status: number) {
   const reviewId = (row as any).reviewId
   if (!reviewId) return
+  const key = String(reviewId)
+  if (submittingMap[key]) return
   const actionText = status === 1 ? '显示' : '隐藏'
   const message = status === 1
     ? '确认显示该评价吗？显示后该评价将在商品详情、公开评价列表及评价统计中展示。'
     : '确认隐藏该评价吗？隐藏后该评价不会在消费者端公开展示（评价总数与平均分同步排除），但不会删除评价记录。'
   proxy.$modal.confirm(message).then(() => {
+    if (submittingMap[key]) return
+    submittingMap[key] = true
     changeReviewStatus({ reviewId, status }).then(() => {
       proxy.$modal.msgSuccess('评价已' + actionText)
+      // 仅刷新最新列表；若抽屉仍展示该评价，再刷新当前详情，不覆盖其他评价记录
       getList()
-      if (detailOpen.value && detail.value.reviewId === reviewId) {
+      if (detailOpen.value && currentDetailId.value === reviewId) {
         loadDetail(reviewId)
       }
     }).catch(() => {
       // 请求异常已由全局拦截器提示
+    }).finally(() => {
+      submittingMap[key] = false
     })
   }).catch(() => {
     // 取消操作
   })
 }
+
+// 关闭抽屉时立即使未完成的详情请求失效，并清空当前详情
+watch(detailOpen, (open: boolean) => {
+  if (!open) {
+    invalidateDetail()
+    detail.value = {}
+  }
+})
 
 searchConsumers('')
 getList()

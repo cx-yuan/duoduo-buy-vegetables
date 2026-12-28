@@ -70,6 +70,7 @@ public class ReviewManageServiceImpl implements IReviewManageService {
             throw new BusinessException("未获取到操作人信息");
         }
         Integer status = command.getStatus();
+        // 小数/字符串/布尔等非法类型已在 ReviewStatusCommand 字段级严格反序列化阶段拒绝，此处再校验必填与取值
         if (status == null || (status != REVIEW_STATUS_HIDDEN && status != REVIEW_STATUS_VISIBLE)) {
             throw new BusinessException("展示状态不合法，仅支持隐藏或显示");
         }

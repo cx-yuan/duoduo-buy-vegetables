@@ -193,6 +193,9 @@ const favoriteChecked = ref(false)
 const favoriteLoading = ref(false)
 const cartCount = ref(0)
 const addingCart = ref(false)
+// 首次进入由 onLoad 加载完整详情；后续每次 onShow 仅刷新评价数据，避免重置已选规格与数量
+let firstShow = true
+let reviewSeq = 0
 
 const specs = computed(() => (detail.value && detail.value.specs) || [])
 const skus = computed(() => (detail.value && detail.value.skus) || [])
@@ -443,6 +446,24 @@ const loadDetail = async () => {
   }
 }
 
+// 刷新真实评价总数、平均评分及最新评价：仅合并评价字段，不替换整个详情，保留消费者已选规格与购买数量
+const refreshReviewData = async () => {
+  if (!productId.value || !detail.value) return
+  const seq = ++reviewSeq
+  try {
+    const res = await getMallProductDetail(productId.value, { skipErrorToast: true })
+    if (seq !== reviewSeq || !res || !detail.value) return
+    detail.value = {
+      ...detail.value,
+      reviewCount: res.reviewCount !== undefined && res.reviewCount !== null ? Number(res.reviewCount) : 0,
+      reviewAvgScore: res.reviewAvgScore !== undefined && res.reviewAvgScore !== null ? res.reviewAvgScore : null,
+      reviews: Array.isArray(res.reviews) ? res.reviews : []
+    }
+  } catch (e) {
+    // 评价刷新失败保持当前展示，不打断用户操作
+  }
+}
+
 const loadFavoriteStatus = async () => {
   if (!productId.value) return
   try {
@@ -510,6 +531,11 @@ onLoad((options) => {
 })
 
 onShow(() => {
+  if (firstShow) {
+    firstShow = false
+  } else {
+    refreshReviewData()
+  }
   loadFavoriteStatus()
   loadCartCount()
 })

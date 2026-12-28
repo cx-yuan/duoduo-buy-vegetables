@@ -47,7 +47,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { onLoad, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onLoad, onShow, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getProductReviews } from '@/api/review'
 import { formatTime } from '@/utils/mall'
 import { reviewStars } from '@/utils/review'

@@ -10,7 +10,7 @@ export const getMallCategoryTree = () => get('/api/mall/category/tree')
 export const listMallProducts = (params) => get('/api/mall/product/list', params || {})
 
 // 商品详情（含规格、SKU、真实库存、图片、评价）
-export const getMallProductDetail = (id) => get('/api/mall/product/' + id)
+export const getMallProductDetail = (id, options) => get('/api/mall/product/' + id, undefined, options)
 
 // 已启用的商城公告列表
 export const listMallNotices = () => get('/api/mall/notice/list')

@@ -164,6 +164,7 @@ public class ProductReviewServiceImpl implements IProductReviewService {
             throw new BusinessException("请选择要评价的商品");
         }
         Integer score = command.getScore();
+        // 小数/字符串/布尔等非法类型已在 ReviewSubmitReq 字段级严格反序列化阶段拒绝，此处再校验必填与取值范围
         if (score == null || score < MIN_SCORE || score > MAX_SCORE) {
             throw new BusinessException("评分必须为1至5的整数");
         }
