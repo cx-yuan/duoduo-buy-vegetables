@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ddmc.service.mapper.DdBannerMapper">
 
-    <!-- 管理端轮播图公共列：跳转目标名称与目标有效性（商品需已上架，分类需已启用；分类启用已由分类服务保证上级均启用） -->
+    <!-- 管理端轮播图公共列：跳转目标名称与目标有效性（SQL 结果作为基础展示，最终有效性由服务层按与商城一致的可见性规则覆盖） -->
     <sql id="bannerAdminColumns">
         b.id,
         b.title,
@@ -59,7 +59,7 @@
           AND b.is_delete = 0
     </select>
 
-    <!-- 消费者端轮播图：仅未删除、已启用且跳转目标有效（0不跳转，1商品已上架，2分类已启用） -->
+    <!-- 消费者端轮播图：仅未删除且已启用；跳转目标有效性由服务层按与商城商品/分类一致的可见性规则统一过滤 -->
     <select id="selectConsumerBanners" resultType="com.ddmc.service.dto.mall.ConsumerBannerVo">
         SELECT b.id,
                b.title,
@@ -76,16 +76,11 @@
         LEFT JOIN dd_product_spu s ON b.jump_type = 1
                                   AND s.id = b.target_id
                                   AND s.is_delete = 0
-                                  AND s.publish_status = 1
         LEFT JOIN dd_product_category c ON b.jump_type = 2
                                        AND c.id = b.target_id
                                        AND c.is_delete = 0
-                                       AND c.status = 1
         WHERE b.is_delete = 0
           AND b.status = 1
-          AND (b.jump_type = 0
-               OR (b.jump_type = 1 AND s.id IS NOT NULL)
-               OR (b.jump_type = 2 AND c.id IS NOT NULL))
         ORDER BY b.sort_order ASC, b.id ASC
     </select>
 

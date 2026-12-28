@@ -293,6 +293,7 @@
 <script setup lang="ts" name="DdProductEdit">
 import { useRoute, useRouter } from 'vue-router'
 import { listProductCategoryOptions, getProduct, addProduct, updateProduct } from '@/api/dd/product'
+import { prepareRichTextForAdmin, prepareRichTextForSave } from '@/utils/richText'
 import type { ProductDetailVo, ProductSaveCommand } from '@/types/api/dd/product'
 
 interface ValueRow {
@@ -576,7 +577,7 @@ function loadProduct() {
     form.originPlace = detail.originPlace || ''
     form.storageType = detail.storageType ?? 0
     form.storageDesc = detail.storageDesc || ''
-    form.detailContent = detail.detailContent || ''
+    form.detailContent = prepareRichTextForAdmin(detail.detailContent || '')
     form.publishStatus = detail.publishStatus ?? 0
     form.isRecommend = detail.isRecommend ?? 0
     form.version = detail.version
@@ -692,7 +693,7 @@ function buildPayload(): ProductSaveCommand | undefined {
     originPlace: form.originPlace.trim(),
     storageType: form.storageType,
     storageDesc: form.storageDesc.trim(),
-    detailContent: form.detailContent,
+    detailContent: prepareRichTextForSave(form.detailContent),
     isRecommend: form.isRecommend,
     specs: validSpecs.map((spec, specIndex) => ({
       id: spec.id,

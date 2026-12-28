@@ -62,4 +62,10 @@ public interface DdProductSpuMapper extends BaseMapper<DdProductSpu> {
     IPage<MallProductCardVo> selectMallProductPage(IPage<MallProductCardVo> page,
                                                    @Param("query") MallProductQuery query);
 
+    /**
+     * 批量查询商城可见商品ID（未删除、已上架、所属分类有效且存在启用SKU），用于统一轮播图目标有效性判断
+     */
+    List<Long> selectVisibleIdsByIds(@Param("ids") List<Long> ids,
+                                     @Param("categoryIds") List<Long> categoryIds);
+
 }

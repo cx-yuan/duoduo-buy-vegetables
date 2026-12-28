@@ -114,13 +114,11 @@
          WHERE k.spu_id = s.id
            AND k.is_delete = 0
            AND k.status = 1) AS price_max_cent,
-        (SELECT k.unit_name
+        (SELECT CASE WHEN COUNT(DISTINCT k.unit_name) = 1 THEN MIN(k.unit_name) ELSE NULL END
          FROM dd_product_sku k
          WHERE k.spu_id = s.id
            AND k.is_delete = 0
-           AND k.status = 1
-         ORDER BY k.sale_price_cent ASC, k.id ASC
-         LIMIT 1) AS unit_name,
+           AND k.status = 1) AS unit_name,
         CASE
             WHEN EXISTS (SELECT 1
                          FROM dd_product_sku k
@@ -186,6 +184,27 @@
                 ORDER BY s.sort_order ASC, s.id DESC
             </otherwise>
         </choose>
+    </select>
+
+    <!-- 商城可见商品ID：未删除、已上架、所属分类有效且存在启用SKU（与商城列表/详情及轮播图目标有效性规则一致） -->
+    <select id="selectVisibleIdsByIds" resultType="java.lang.Long">
+        SELECT s.id
+        FROM dd_product_spu s
+        WHERE s.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+          AND s.is_delete = 0
+          AND s.publish_status = 1
+          AND s.category_id IN
+        <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">
+            #{cid}
+        </foreach>
+          AND EXISTS (SELECT 1
+                      FROM dd_product_sku k
+                      WHERE k.spu_id = s.id
+                        AND k.is_delete = 0
+                        AND k.status = 1)
     </select>
 
 </mapper>

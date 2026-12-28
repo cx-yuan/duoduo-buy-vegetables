@@ -292,7 +292,7 @@
 
 <script setup lang="ts" name="DdProduct">
 import { useRouter } from 'vue-router'
-import DOMPurify from 'dompurify'
+import { prepareRichTextForAdmin } from '@/utils/richText'
 import {
   listProduct,
   listProductCategoryOptions,
@@ -340,14 +340,11 @@ const displayPreviewList = computed(() =>
 const detailPreviewList = computed(() =>
   (detail.value.detailImages || []).map(item => resolveImageUrl(item.imageUrl))
 )
-/** 富文本详情展示前使用 DOMPurify 净化，防止存储型 XSS */
+/** 富文本详情展示前净化（DOMPurify）并解析图片地址（兼容相对路径与历史代理前缀） */
 const sanitizedDetailContent = computed(() => {
   const raw = detail.value.detailContent || ''
   if (!raw) return ''
-  return DOMPurify.sanitize(raw, {
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
-    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur']
-  })
+  return prepareRichTextForAdmin(raw)
 })
 
 /** 图片相对路径拼接接口前缀 */

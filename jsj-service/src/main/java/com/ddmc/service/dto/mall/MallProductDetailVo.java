@@ -68,7 +68,7 @@ public class MallProductDetailVo implements Serializable {
     @ApiModelProperty(value = "启用SKU最高售价（分）")
     private Long priceMaxCent;
 
-    @ApiModelProperty(value = "销售单位（取最低价启用SKU的单位）")
+    @ApiModelProperty(value = "销售单位（仅当所有启用SKU销售单位一致时返回；单位不同时为空，前端不标注单位）")
     private String unitName;
 
     @ApiModelProperty(value = "展示图（SPU公共轮播图）")

@@ -2,7 +2,9 @@ package com.ddmc.common.utils.file;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.Objects;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -136,6 +138,122 @@ public class FileUploadUtils
         String absPath = getAbsoluteFile(baseDir, fileName).getAbsolutePath();
         file.transferTo(Paths.get(absPath));
         return getPathFileName(baseDir, fileName);
+    }
+
+    /**
+     * 图片上传（商城图片/头像等公开图片资源统一入口）
+     *
+     * <p>在校验扩展名与文件大小的基础上，进一步校验文件真实内容（魔数），
+     * 禁止 HTML、HTM、SVG 等活动网页文件以及伪造扩展名的非图片文件作为公开图片资源。</p>
+     *
+     * @param baseDir 相对应用的基目录
+     * @param file 上传的文件
+     * @return 返回上传成功的相对资源路径（/profile/...）
+     */
+    public static final String uploadImage(String baseDir, MultipartFile file)
+            throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
+            InvalidExtensionException
+    {
+        return uploadImage(baseDir, file, false);
+    }
+
+    /**
+     * 图片上传（可指定系统自定义命名）
+     *
+     * @param baseDir 相对应用的基目录
+     * @param file 上传的文件
+     * @param useCustomNaming 是否使用 UUID 自定义文件名
+     * @return 返回上传成功的相对资源路径（/profile/...）
+     */
+    public static final String uploadImage(String baseDir, MultipartFile file, boolean useCustomNaming)
+            throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
+            InvalidExtensionException
+    {
+        int fileNameLength = Objects.requireNonNull(file.getOriginalFilename()).length();
+        if (fileNameLength > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
+        {
+            throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
+        }
+        // 扩展名与大小校验（仅允许安全位图类型）
+        assertAllowed(file, MimeTypeUtils.IMAGE_EXTENSION);
+        String extension = getExtension(file).toLowerCase(Locale.ROOT);
+        // 真实图片内容校验（文件头魔数）
+        assertImageContent(file, extension);
+
+        String fileName = useCustomNaming ? uuidFilename(file) : extractFilename(file);
+        String absPath = getAbsoluteFile(baseDir, fileName).getAbsolutePath();
+        file.transferTo(Paths.get(absPath));
+        return getPathFileName(baseDir, fileName);
+    }
+
+    /**
+     * 校验上传文件真实内容为允许的图片类型，且与扩展名一致
+     */
+    private static void assertImageContent(MultipartFile file, String extension) throws IOException
+    {
+        byte[] header = new byte[12];
+        int length;
+        try (InputStream in = file.getInputStream())
+        {
+            length = readHeader(in, header);
+        }
+        String detected = detectImageType(header, length);
+        if (detected == null)
+        {
+            throw new IOException("文件内容校验失败：仅支持真实的图片文件（jpg/jpeg/png/gif/bmp/webp）");
+        }
+        boolean matched = "jpeg".equals(detected)
+                ? ("jpg".equals(extension) || "jpeg".equals(extension))
+                : detected.equals(extension);
+        if (!matched)
+        {
+            throw new IOException("文件内容与扩展名不一致，请上传真实的图片文件");
+        }
+    }
+
+    private static int readHeader(InputStream in, byte[] buffer) throws IOException
+    {
+        int total = 0;
+        while (total < buffer.length)
+        {
+            int read = in.read(buffer, total, buffer.length - total);
+            if (read < 0)
+            {
+                break;
+            }
+            total += read;
+        }
+        return total;
+    }
+
+    /**
+     * 根据文件头魔数识别图片类型（jpeg/png/gif/bmp/webp），无法识别返回 null
+     */
+    private static String detectImageType(byte[] header, int length)
+    {
+        if (length >= 3 && (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF)
+        {
+            return "jpeg";
+        }
+        if (length >= 8 && (header[0] & 0xFF) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G'
+                && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A)
+        {
+            return "png";
+        }
+        if (length >= 4 && header[0] == 'G' && header[1] == 'I' && header[2] == 'F' && header[3] == '8')
+        {
+            return "gif";
+        }
+        if (length >= 2 && header[0] == 'B' && header[1] == 'M')
+        {
+            return "bmp";
+        }
+        if (length >= 12 && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P')
+        {
+            return "webp";
+        }
+        return null;
     }
 
     /**

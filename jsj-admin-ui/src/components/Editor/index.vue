@@ -132,7 +132,7 @@ onMounted(() => {
 
 // 上传前校检格式和大小
 function handleBeforeUpload(file: File) {
-  const type = ["image/jpeg", "image/jpg", "image/png", "image/svg"]
+  const type = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"]
   const isJPG = type.includes(file.type)
   //检验文件格式
   if (!isJPG) {

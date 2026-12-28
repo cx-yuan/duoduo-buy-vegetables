@@ -1,12 +1,16 @@
 package com.ddmc.framework.config;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -14,6 +18,7 @@ import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.PathResourceResolver;
 import com.ddmc.common.config.RuoYiConfig;
 import com.ddmc.common.constant.Constants;
 import com.ddmc.framework.interceptor.RepeatSubmitInterceptor;
@@ -42,12 +47,17 @@ public class ResourcesConfig implements WebMvcConfigurer
     {
         /**
          * 本地文件上传路径：仅开放上传图片（/profile/upload/**）与头像（/profile/avatar/**）目录，
-         * 不暴露上传根目录下的其他本地文件；Spring 资源处理器同时会阻止 ../ 目录穿越。
+         * 并通过 SafeImageResourceResolver 仅对外提供安全类型的图片（jpg/jpeg/png/gif/bmp/webp），
+         * 不暴露上传根目录下的其他本地文件与 html/htm/svg 等活动内容文件；同时阻止 ../ 目录穿越。
          */
         registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/upload/**")
-                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/upload/");
+                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/upload/")
+                .resourceChain(true)
+                .addResolver(new SafeImageResourceResolver());
         registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/avatar/**")
-                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/avatar/");
+                .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/avatar/")
+                .resourceChain(true)
+                .addResolver(new SafeImageResourceResolver());
 
         /** swagger配置 */
         registry.addResourceHandler("/swagger-ui/**")
@@ -92,5 +102,40 @@ public class ResourcesConfig implements WebMvcConfigurer
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return new CorsFilter(source);
+    }
+
+    /**
+     * 公开静态资源解析器：仅允许访问安全类型的图片文件，其他扩展名（如 html/htm/svg 等）一律返回不可访问
+     */
+    private static class SafeImageResourceResolver extends PathResourceResolver
+    {
+        private static final Set<String> ALLOWED_PUBLIC_IMAGE_EXTENSIONS =
+                Set.of("jpg", "jpeg", "png", "gif", "bmp", "webp");
+
+        @Override
+        protected Resource getResource(String resourcePath, Resource location) throws IOException
+        {
+            if (resourcePath == null || resourcePath.isEmpty())
+            {
+                return null;
+            }
+            String lower = resourcePath.toLowerCase(Locale.ROOT);
+            int dotIndex = lower.lastIndexOf('.');
+            if (dotIndex < 0)
+            {
+                return null;
+            }
+            String extension = lower.substring(dotIndex + 1);
+            if (!ALLOWED_PUBLIC_IMAGE_EXTENSIONS.contains(extension))
+            {
+                return null;
+            }
+            Resource resource = super.getResource(resourcePath, location);
+            if (resource == null || !resource.exists() || !resource.isReadable())
+            {
+                return null;
+            }
+            return resource;
+        }
     }
 }

@@ -10,7 +10,7 @@ import com.ddmc.service.dto.mall.MallProductDetailVo;
 import com.ddmc.service.dto.mall.MallProductPageVo;
 import com.ddmc.service.dto.mall.MallProductQuery;
 import com.ddmc.service.service.IMallQueryService;
-import com.ddmc.util.MallHtmlSanitizer;
+import com.ddmc.common.utils.html.HtmlSanitizer;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -70,8 +70,8 @@ public class MallController {
     @GetMapping("/product/{id}")
     public Result<MallProductDetailVo> productDetail(@PathVariable("id") Long id) {
         MallProductDetailVo detail = mallQueryService.selectProductDetail(id);
-        // 富文本详情输出前再次净化
-        detail.setDetailContent(MallHtmlSanitizer.clean(detail.getDetailContent()));
+        // 富文本详情输出前统一净化（Jsoup 白名单，与后台保存逻辑一致）
+        detail.setDetailContent(HtmlSanitizer.cleanRichText(detail.getDetailContent()));
         return Result.ok(detail);
     }
 
@@ -89,7 +89,7 @@ public class MallController {
     @GetMapping("/notice/{id}")
     public Result<MallNoticeDetailVo> noticeDetail(@PathVariable("id") Long id) {
         MallNoticeDetailVo detail = mallQueryService.selectNoticeDetail(id);
-        detail.setNoticeContent(MallHtmlSanitizer.clean(detail.getNoticeContent()));
+        detail.setNoticeContent(HtmlSanitizer.cleanRichText(detail.getNoticeContent()));
         return Result.ok(detail);
     }
 }

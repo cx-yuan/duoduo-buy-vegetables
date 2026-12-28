@@ -16,8 +16,8 @@
         <text class="notice-time">{{ detail.createTime || '' }}</text>
       </view>
       <view class="notice-divider"></view>
-      <view class="notice-content" v-if="detail.noticeContent">
-        <rich-text :nodes="detail.noticeContent" />
+      <view class="notice-content" v-if="noticeContent">
+        <rich-text :nodes="noticeContent" />
       </view>
       <view class="notice-empty" v-else>暂无公告内容</view>
     </view>
@@ -27,15 +27,18 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getMallNoticeDetail } from '@/api/mall'
+import { normalizeRichTextImages } from '@/utils/mall'
 
 const noticeId = ref('')
 const detail = ref(null)
 const loading = ref(true)
 const loadError = ref(false)
 const errorText = ref('')
+// 富文本内容：后端已净化并规范为相对路径，消费者端按 resourceUrl 解析图片地址
+const noticeContent = computed(() => normalizeRichTextImages((detail.value && detail.value.noticeContent) || ''))
 
 const loadDetail = async () => {
   if (!noticeId.value) {

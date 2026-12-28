@@ -45,6 +45,7 @@
       <view class="card info-card">
         <view class="price-row">
           <text class="price">{{ priceText }}</text>
+          <text class="price-unit" v-if="matchedSku && matchedSku.unitName">/{{ matchedSku.unitName }}</text>
           <text class="market-price" v-if="marketPriceText">{{ marketPriceText }}</text>
           <text class="sold-out-tag" v-if="showSoldOutTag">已售罄</text>
         </view>
@@ -155,7 +156,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getMallProductDetail } from '@/api/mall'
-import { resolveResourceUrl, formatPrice, formatPriceRange, storageTypeText } from '@/utils/mall'
+import { resolveResourceUrl, formatPrice, formatPriceRange, storageTypeText, normalizeRichTextImages } from '@/utils/mall'
 import { findMatchedSku, getValueState, buildSkuSelectionPayload } from '@/utils/sku'
 
 const productId = ref('')
@@ -172,7 +173,8 @@ const detailImageErrors = reactive({})
 const specs = computed(() => (detail.value && detail.value.specs) || [])
 const skus = computed(() => (detail.value && detail.value.skus) || [])
 const reviews = computed(() => (detail.value && detail.value.reviews) || [])
-const detailContent = computed(() => (detail.value && detail.value.detailContent) || '')
+// 富文本详情：后端已净化并规范为相对路径，消费者端再按 resourceUrl 解析图片地址（兼容历史代理前缀）
+const detailContent = computed(() => normalizeRichTextImages((detail.value && detail.value.detailContent) || ''))
 
 const matchedSku = computed(() => findMatchedSku(skus.value, specs.value, selectedValues))
 const allSpecsSelected = computed(() => specs.value.length === 0 || specs.value.every(spec => !!selectedValues[spec.id]))
@@ -273,7 +275,8 @@ const totalText = computed(() => {
 
 const selectionSummary = computed(() => {
   if (canBuy.value && matchedSku.value) {
-    return (matchedSku.value.specText || '默认') + ' × ' + quantity.value
+    const unit = matchedSku.value.unitName ? ' ' + matchedSku.value.unitName : ''
+    return (matchedSku.value.specText || '默认') + ' × ' + quantity.value + unit
   }
   return skuStatusText.value
 })
@@ -494,6 +497,12 @@ defineExpose({ selectionPayload })
   font-weight: 700;
   color: #e4562d;
   line-height: 1.2;
+}
+
+.price-unit {
+  font-size: 24rpx;
+  color: #84938a;
+  margin-left: 6rpx;
 }
 
 .market-price {

@@ -26,7 +26,6 @@ import com.ddmc.service.model.DdProductSpecValue;
 import com.ddmc.service.model.DdProductSpu;
 import com.ddmc.service.model.DdProductStock;
 import com.ddmc.service.service.IDdBannerManageService;
-import com.ddmc.service.service.IDdProductCategoryService;
 import com.ddmc.service.service.IDdProductImageService;
 import com.ddmc.service.service.IDdProductSkuService;
 import com.ddmc.service.service.IDdProductSkuSpecService;
@@ -35,6 +34,7 @@ import com.ddmc.service.service.IDdProductSpecValueService;
 import com.ddmc.service.service.IDdProductSpuService;
 import com.ddmc.service.service.IDdProductStockService;
 import com.ddmc.service.service.IMallQueryService;
+import com.ddmc.service.support.MallCatalogSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,13 +42,10 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -101,8 +98,6 @@ public class MallQueryServiceImpl implements IMallQueryService {
     @Resource
     private IDdProductSpuService ddProductSpuService;
     @Resource
-    private IDdProductCategoryService ddProductCategoryService;
-    @Resource
     private IDdProductSpecService ddProductSpecService;
     @Resource
     private IDdProductSpecValueService ddProductSpecValueService;
@@ -114,6 +109,8 @@ public class MallQueryServiceImpl implements IMallQueryService {
     private IDdProductImageService ddProductImageService;
     @Resource
     private IDdProductStockService ddProductStockService;
+    @Resource
+    private MallCatalogSupport mallCatalogSupport;
 
     // ==================== C03 首页 ====================
 
@@ -123,8 +120,8 @@ public class MallQueryServiceImpl implements IMallQueryService {
         vo.setBanners(bannerManageService.selectConsumerBanners());
         vo.setNotices(selectNoticeListWithLimit(HOME_NOTICE_LIMIT));
 
-        Map<Long, DdProductCategory> validCategories = loadValidCategories();
-        vo.setCategories(buildCategoryTree(validCategories));
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
+        vo.setCategories(mallCatalogSupport.buildCategoryTree(validCategories));
         vo.setRecommendProducts(queryRecommendProducts(validCategories, HOME_RECOMMEND_LIMIT));
         return vo;
     }
@@ -133,7 +130,7 @@ public class MallQueryServiceImpl implements IMallQueryService {
 
     @Override
     public List<MallCategoryVo> selectCategoryTree() {
-        return buildCategoryTree(loadValidCategories());
+        return mallCatalogSupport.buildCategoryTree(mallCatalogSupport.loadValidCategories());
     }
 
     @Override
@@ -154,14 +151,14 @@ public class MallQueryServiceImpl implements IMallQueryService {
         }
 
         // 按分类树计算有效分类ID集合：未指定分类时取全部有效分类；指定分类时取其自身及全部有效下级分类
-        Map<Long, DdProductCategory> validCategories = loadValidCategories();
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
         List<Long> categoryIds;
         if (q.getCategoryId() == null) {
             categoryIds = new ArrayList<>(validCategories.keySet());
         } else if (!validCategories.containsKey(q.getCategoryId())) {
             categoryIds = Collections.singletonList(INVALID_CATEGORY_ID);
         } else {
-            categoryIds = collectValidCategoryAndDescendants(q.getCategoryId(), validCategories);
+            categoryIds = mallCatalogSupport.collectCategoryAndDescendants(q.getCategoryId(), validCategories);
         }
         if (categoryIds.isEmpty()) {
             categoryIds = Collections.singletonList(INVALID_CATEGORY_ID);
@@ -199,7 +196,7 @@ public class MallQueryServiceImpl implements IMallQueryService {
         if (spu == null || !Objects.equals(spu.getPublishStatus(), PUBLISH_STATUS_ONLINE)) {
             throw new BusinessException("商品已下架或不存在");
         }
-        Map<Long, DdProductCategory> validCategories = loadValidCategories();
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
         if (spu.getCategoryId() == null || !validCategories.containsKey(spu.getCategoryId())) {
             // 所属分类或其上级分类已停用/删除，按不可用处理
             throw new BusinessException("商品已下架或不存在");
@@ -326,14 +323,20 @@ public class MallQueryServiceImpl implements IMallQueryService {
         // ---------- 组装 SKU 并计算价格区间/单位 ----------
         Long priceMinCent = null;
         Long priceMaxCent = null;
-        String unitName = null;
+        // 仅当所有启用SKU销售单位一致时才返回统一单位；单位不同则不标注单位，避免价格区间被错误标注为最低价SKU的单位
+        Set<String> enabledUnits = new HashSet<>();
         for (DdProductSku sku : skus) {
-            if (!Objects.equals(sku.getStatus(), SKU_STATUS_ENABLED) || sku.getSalePriceCent() == null) {
+            if (!Objects.equals(sku.getStatus(), SKU_STATUS_ENABLED)) {
+                continue;
+            }
+            if (sku.getUnitName() != null && !sku.getUnitName().trim().isEmpty()) {
+                enabledUnits.add(sku.getUnitName().trim());
+            }
+            if (sku.getSalePriceCent() == null) {
                 continue;
             }
             if (priceMinCent == null || sku.getSalePriceCent() < priceMinCent) {
                 priceMinCent = sku.getSalePriceCent();
-                unitName = sku.getUnitName();
             }
             if (priceMaxCent == null || sku.getSalePriceCent() > priceMaxCent) {
                 priceMaxCent = sku.getSalePriceCent();
@@ -341,7 +344,7 @@ public class MallQueryServiceImpl implements IMallQueryService {
         }
         vo.setPriceMinCent(priceMinCent);
         vo.setPriceMaxCent(priceMaxCent);
-        vo.setUnitName(unitName);
+        vo.setUnitName(enabledUnits.size() == 1 ? enabledUnits.iterator().next() : null);
 
         for (DdProductSku sku : skus) {
             MallProductDetailVo.SkuVo skuVo = new MallProductDetailVo.SkuVo();
@@ -433,104 +436,6 @@ public class MallQueryServiceImpl implements IMallQueryService {
         List<MallProductCardVo> list = ddProductSpuMapper.selectRecommendProducts(
                 new ArrayList<>(validCategories.keySet()), limit);
         return list == null ? new ArrayList<>() : list;
-    }
-
-    /**
-     * 加载全部未删除分类并筛选有效分类（自身启用且所有上级分类均启用）
-     */
-    private Map<Long, DdProductCategory> loadValidCategories() {
-        List<DdProductCategory> all = ddProductCategoryService.selectCategoryList(new DdProductCategory());
-        if (all == null || all.isEmpty()) {
-            return new LinkedHashMap<>();
-        }
-        Map<Long, DdProductCategory> byId = new HashMap<>(all.size());
-        for (DdProductCategory category : all) {
-            byId.put(category.getId(), category);
-        }
-        Map<Long, Boolean> memo = new HashMap<>(all.size());
-        Map<Long, DdProductCategory> valid = new LinkedHashMap<>();
-        for (DdProductCategory category : all) {
-            if (isCategoryChainValid(category, byId, memo, new HashSet<>())) {
-                valid.put(category.getId(), category);
-            }
-        }
-        return valid;
-    }
-
-    private boolean isCategoryChainValid(DdProductCategory category, Map<Long, DdProductCategory> byId,
-                                         Map<Long, Boolean> memo, Set<Long> visiting) {
-        if (category == null) {
-            return false;
-        }
-        Boolean cached = memo.get(category.getId());
-        if (cached != null) {
-            return cached;
-        }
-        if (!visiting.add(category.getId())) {
-            // 防御性处理：分类数据出现循环引用时按无效处理
-            memo.put(category.getId(), false);
-            return false;
-        }
-        boolean valid = Objects.equals(category.getStatus(), CATEGORY_STATUS_ENABLED);
-        if (valid) {
-            Long parentId = category.getParentId() == null ? 0L : category.getParentId();
-            if (parentId != 0L) {
-                DdProductCategory parent = byId.get(parentId);
-                valid = parent != null && isCategoryChainValid(parent, byId, memo, visiting);
-            }
-        }
-        visiting.remove(category.getId());
-        memo.put(category.getId(), valid);
-        return valid;
-    }
-
-    private List<MallCategoryVo> buildCategoryTree(Map<Long, DdProductCategory> validCategories) {
-        Map<Long, MallCategoryVo> voMap = new LinkedHashMap<>();
-        for (DdProductCategory category : validCategories.values()) {
-            MallCategoryVo vo = new MallCategoryVo();
-            vo.setId(category.getId());
-            vo.setParentId(category.getParentId());
-            vo.setCategoryName(category.getCategoryName());
-            vo.setIconUrl(category.getIconUrl());
-            vo.setSortOrder(category.getSortOrder());
-            voMap.put(category.getId(), vo);
-        }
-        List<MallCategoryVo> roots = new ArrayList<>();
-        for (MallCategoryVo vo : voMap.values()) {
-            Long parentId = vo.getParentId() == null ? 0L : vo.getParentId();
-            if (parentId == 0L) {
-                roots.add(vo);
-                continue;
-            }
-            MallCategoryVo parent = voMap.get(parentId);
-            if (parent != null) {
-                parent.getChildren().add(vo);
-            }
-        }
-        return roots;
-    }
-
-    private List<Long> collectValidCategoryAndDescendants(Long categoryId, Map<Long, DdProductCategory> validCategories) {
-        Map<Long, List<Long>> childrenMap = new HashMap<>();
-        for (DdProductCategory category : validCategories.values()) {
-            Long parentId = category.getParentId() == null ? 0L : category.getParentId();
-            childrenMap.computeIfAbsent(parentId, key -> new ArrayList<>()).add(category.getId());
-        }
-        List<Long> result = new ArrayList<>();
-        Deque<Long> queue = new ArrayDeque<>();
-        queue.add(categoryId);
-        Set<Long> visited = new HashSet<>();
-        while (!queue.isEmpty()) {
-            Long current = queue.poll();
-            if (!visited.add(current)) {
-                continue;
-            }
-            result.add(current);
-            for (Long childId : childrenMap.getOrDefault(current, Collections.emptyList())) {
-                queue.add(childId);
-            }
-        }
-        return result;
     }
 
     private String maskReviewerName(String nickname) {

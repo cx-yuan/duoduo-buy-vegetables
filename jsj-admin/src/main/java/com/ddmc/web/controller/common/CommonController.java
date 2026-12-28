@@ -1,5 +1,6 @@
 package com.ddmc.web.controller.common;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,7 +53,15 @@ public class CommonController
                 throw new Exception(StringUtils.format("文件名称({})非法，不允许下载。 ", fileName));
             }
             String realFileName = System.currentTimeMillis() + fileName.substring(fileName.indexOf("_") + 1);
-            String filePath = RuoYiConfig.getDownloadPath() + fileName;
+            String downloadBase = RuoYiConfig.getDownloadPath();
+            String filePath = downloadBase + fileName;
+            // 仅允许访问下载目录内的文件，禁止目录穿越或任意本地文件访问
+            File baseDir = new File(downloadBase).getCanonicalFile();
+            File targetFile = new File(filePath).getCanonicalFile();
+            if (!targetFile.getPath().startsWith(baseDir.getPath() + File.separator))
+            {
+                throw new Exception(StringUtils.format("文件名称({})非法，不允许下载。 ", fileName));
+            }
 
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
             FileUtils.setAttachmentResponseHeader(response, realFileName);
@@ -78,8 +87,8 @@ public class CommonController
         {
             // 上传文件路径
             String filePath = RuoYiConfig.getUploadPath();
-            // 上传并返回新文件名称
-            String fileName = FileUploadUtils.upload(filePath, file);
+            // 上传并返回新文件名称（商城图片上传：仅允许安全图片类型并校验真实图片内容）
+            String fileName = FileUploadUtils.uploadImage(filePath, file);
             String url = serverConfig.getUrl() + fileName;
             AjaxResult ajax = AjaxResult.success();
             ajax.put("url", url);
@@ -110,8 +119,8 @@ public class CommonController
             List<String> originalFilenames = new ArrayList<String>();
             for (MultipartFile file : files)
             {
-                // 上传并返回新文件名称
-                String fileName = FileUploadUtils.upload(filePath, file);
+                // 上传并返回新文件名称（商城图片上传：仅允许安全图片类型并校验真实图片内容）
+                String fileName = FileUploadUtils.uploadImage(filePath, file);
                 String url = serverConfig.getUrl() + fileName;
                 urls.add(url);
                 fileNames.add(fileName);
@@ -140,7 +149,7 @@ public class CommonController
     {
         try
         {
-            if (!FileUtils.checkAllowDownload(resource))
+            if (StringUtils.isEmpty(resource) || !FileUtils.checkAllowDownload(resource))
             {
                 throw new Exception(StringUtils.format("资源文件({})非法，不允许下载。 ", resource));
             }
@@ -148,6 +157,13 @@ public class CommonController
             String localPath = RuoYiConfig.getProfile();
             // 数据库资源地址
             String downloadPath = localPath + FileUtils.stripPrefix(resource);
+            // 仅允许访问上传根目录内的文件，禁止目录穿越或任意本地文件访问
+            File baseDir = new File(localPath).getCanonicalFile();
+            File targetFile = new File(downloadPath).getCanonicalFile();
+            if (!targetFile.getPath().startsWith(baseDir.getPath() + File.separator))
+            {
+                throw new Exception(StringUtils.format("资源文件({})非法，不允许下载。 ", resource));
+            }
             // 下载名称
             String downloadName = StringUtils.substringAfterLast(downloadPath, "/");
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);

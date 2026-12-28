@@ -163,6 +163,7 @@
 
 <script setup lang="ts" name="Notice">
 import { listNotice, getNotice, delNotice, addNotice, updateNotice } from "@/api/system/notice"
+import { prepareRichTextForAdmin, prepareRichTextForSave } from "@/utils/richText"
 import type { SysNotice, NoticeQueryParams } from '@/types/api/system/notice'
 
 const { proxy } = getCurrentInstance()
@@ -255,6 +256,8 @@ function handleUpdate(row?: SysNotice) {
   const noticeId = row?.noticeId || ids.value[0]
   getNotice(noticeId).then(response => {
     form.value = response.data!
+    // 富文本回显：净化并解析图片地址（数据库保存相对路径，管理端经 /dev-api 代理展示）
+    form.value.noticeContent = prepareRichTextForAdmin(form.value.noticeContent || '')
     open.value = true
     title.value = "修改公告"
   })
@@ -264,14 +267,16 @@ function handleUpdate(row?: SysNotice) {
 function submitForm() {
   proxy.$refs["noticeRef"].validate((valid: boolean) => {
     if (valid) {
-      if (form.value.noticeId != undefined) {
-        updateNotice(form.value).then(() => {
+      // 保存前将富文本图片地址还原为统一相对资源路径
+      const payload = { ...form.value, noticeContent: prepareRichTextForSave(form.value.noticeContent) }
+      if (payload.noticeId != undefined) {
+        updateNotice(payload).then(() => {
           proxy.$modal.msgSuccess("修改成功")
           open.value = false
           getList()
         })
       } else {
-        addNotice(form.value).then(() => {
+        addNotice(payload).then(() => {
           proxy.$modal.msgSuccess("新增成功")
           open.value = false
           getList()

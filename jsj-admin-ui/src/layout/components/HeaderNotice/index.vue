@@ -54,7 +54,7 @@
 <script setup lang="ts">
 import { listNoticeTop, markNoticeRead, markNoticeReadAll, getNotice } from '@/api/system/notice'
 import type { SysNotice } from '@/types/api/system/notice'
-import DOMPurify from 'dompurify'
+import { prepareRichTextForAdmin } from '@/utils/richText'
 
 interface PopperElement extends HTMLElement {
   _noticeBound?: boolean
@@ -118,10 +118,7 @@ function previewNotice(item: SysNotice): void {
   getNotice(item.noticeId!).then(res => {
     const notice = res.data as SysNotice
     previewTitle.value = notice.noticeTitle
-    previewContent.value = DOMPurify.sanitize(notice.noticeContent || '', {
-      FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
-      FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur']
-    })
+    previewContent.value = prepareRichTextForAdmin(notice.noticeContent || '')
     previewNoticeType.value = notice.noticeType
     previewCreateBy.value = notice.createBy
     previewCreateTime.value = notice.createTime

@@ -22,7 +22,6 @@ import com.ddmc.common.utils.SecurityUtils;
 import com.ddmc.common.utils.StringUtils;
 import com.ddmc.common.utils.file.FileUploadUtils;
 import com.ddmc.common.utils.file.FileUtils;
-import com.ddmc.common.utils.file.MimeTypeUtils;
 import com.ddmc.framework.web.service.TokenService;
 import com.ddmc.system.service.ILeaderAccountService;
 import com.ddmc.system.service.ISysUserService;
@@ -137,7 +136,7 @@ public class SysProfileController extends BaseController
         if (!file.isEmpty())
         {
             LoginUser loginUser = getLoginUser();
-            String avatar = FileUploadUtils.upload(RuoYiConfig.getAvatarPath(), file, MimeTypeUtils.IMAGE_EXTENSION, true);
+            String avatar = FileUploadUtils.uploadImage(RuoYiConfig.getAvatarPath(), file, true);
             if (userService.updateUserAvatar(loginUser.getUserId(), avatar))
             {
                 String oldAvatar = loginUser.getUser().getAvatar();

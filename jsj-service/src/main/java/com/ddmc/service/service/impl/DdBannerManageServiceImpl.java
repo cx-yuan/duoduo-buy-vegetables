@@ -15,6 +15,7 @@ import com.ddmc.service.model.DdProductSpu;
 import com.ddmc.service.service.IDdBannerManageService;
 import com.ddmc.service.service.IDdProductCategoryService;
 import com.ddmc.service.service.IDdProductSpuService;
+import com.ddmc.service.support.MallCatalogSupport;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -22,9 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 商城轮播图管理服务实现（jsj-service）
@@ -43,10 +47,6 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
     private static final int STATUS_DISABLED = 0;
     /** 状态：启用 */
     private static final int STATUS_ENABLED = 1;
-    /** 商品上下架状态：已上架 */
-    private static final int PUBLISH_STATUS_ONLINE = 1;
-    /** 分类状态：启用 */
-    private static final int CATEGORY_STATUS_ENABLED = 1;
     /** 资源相对路径前缀 */
     private static final String RESOURCE_PREFIX = "/profile/";
     private static final int MAX_TITLE_LENGTH = 128;
@@ -60,10 +60,14 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
     private IDdProductSpuService ddProductSpuService;
     @Resource
     private IDdProductCategoryService ddProductCategoryService;
+    @Resource
+    private MallCatalogSupport mallCatalogSupport;
 
     @Override
     public List<BannerListVo> selectBannerList(BannerListQuery query) {
-        return ddBannerMapper.selectBannerList(query == null ? new BannerListQuery() : query);
+        List<BannerListVo> list = ddBannerMapper.selectBannerList(query == null ? new BannerListQuery() : query);
+        applyTargetValidity(list);
+        return list;
     }
 
     @Override
@@ -75,6 +79,7 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
         if (detail == null) {
             throw new BusinessException("轮播图不存在或已删除");
         }
+        applyTargetValidity(Collections.singletonList(detail));
         return detail;
     }
 
@@ -220,7 +225,25 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
     @Override
     public List<ConsumerBannerVo> selectConsumerBanners() {
         List<ConsumerBannerVo> list = ddBannerMapper.selectConsumerBanners();
-        return list == null ? new ArrayList<>() : list;
+        if (list == null || list.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // 与商城商品/分类可见性使用同一套规则过滤：0不跳转直接展示；商品需可见；分类需可见；目标缺失或类型非法不展示
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
+        List<Long> productTargetIds = new ArrayList<>();
+        for (ConsumerBannerVo banner : list) {
+            if (Objects.equals(banner.getJumpType(), JUMP_PRODUCT) && banner.getTargetId() != null) {
+                productTargetIds.add(banner.getTargetId());
+            }
+        }
+        Set<Long> visibleProductIds = mallCatalogSupport.loadVisibleProductIds(productTargetIds, validCategories);
+        List<ConsumerBannerVo> result = new ArrayList<>();
+        for (ConsumerBannerVo banner : list) {
+            if (isTargetVisible(banner.getJumpType(), banner.getTargetId(), validCategories, visibleProductIds)) {
+                result.add(banner);
+            }
+        }
+        return result;
     }
 
     @Override
@@ -279,42 +302,60 @@ public class DdBannerManageServiceImpl implements IDdBannerManageService {
     }
 
     /**
-     * 校验跳转目标有效：商品需已上架，分类需已启用且上级分类均启用
+     * 校验跳转目标有效：与商城商品/分类可见性规则完全一致
+     * （商品需未删除、已上架、所属分类可见且存在启用SKU；分类需未删除、启用且所有上级分类均启用）
      */
     private void validateTargetValid(int jumpType, Long targetId) {
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
         if (jumpType == JUMP_PRODUCT) {
-            DdProductSpu spu = ddProductSpuService.getById(targetId);
-            if (spu == null) {
-                throw new BusinessException("跳转商品不存在或已删除");
-            }
-            if (!Objects.equals(spu.getPublishStatus(), PUBLISH_STATUS_ONLINE)) {
-                throw new BusinessException("跳转商品未上架，请先上架商品或更换跳转目标");
+            if (!mallCatalogSupport.isProductVisible(targetId, validCategories)) {
+                throw new BusinessException("跳转商品不可用（已下架、已删除、所属分类已停用或缺少启用SKU），请更换跳转目标");
             }
         } else if (jumpType == JUMP_CATEGORY) {
-            DdProductCategory category = ddProductCategoryService.getById(targetId);
-            if (category == null) {
-                throw new BusinessException("跳转分类不存在或已删除");
-            }
-            if (!Objects.equals(category.getStatus(), CATEGORY_STATUS_ENABLED)) {
-                throw new BusinessException("跳转分类已停用，请先启用分类或更换跳转目标");
-            }
-            // 逐级校验上级分类均启用（分类服务已保证启用分类的上级启用，此处做防御性复核）
-            Long parentId = category.getParentId() == null ? 0L : category.getParentId();
-            int depth = 0;
-            while (parentId != null && parentId != 0L) {
-                if (++depth > 20) {
-                    throw new BusinessException("跳转分类层级异常，无法启用轮播图");
-                }
-                DdProductCategory parent = ddProductCategoryService.getById(parentId);
-                if (parent == null) {
-                    throw new BusinessException("跳转分类的上级分类不存在或已删除");
-                }
-                if (!Objects.equals(parent.getStatus(), CATEGORY_STATUS_ENABLED)) {
-                    throw new BusinessException("跳转分类的上级分类已停用，无法启用轮播图");
-                }
-                parentId = parent.getParentId();
+            if (!mallCatalogSupport.isCategoryVisible(targetId, validCategories)) {
+                throw new BusinessException("跳转分类已停用、已删除或上级分类已停用，无法启用轮播图");
             }
         }
+    }
+
+    /**
+     * 按统一可见性规则回填轮播图列表/详情的跳转目标有效性
+     */
+    private void applyTargetValidity(List<BannerListVo> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        Map<Long, DdProductCategory> validCategories = mallCatalogSupport.loadValidCategories();
+        List<Long> productTargetIds = new ArrayList<>();
+        for (BannerListVo row : rows) {
+            if (Objects.equals(row.getJumpType(), JUMP_PRODUCT) && row.getTargetId() != null) {
+                productTargetIds.add(row.getTargetId());
+            }
+        }
+        Set<Long> visibleProductIds = mallCatalogSupport.loadVisibleProductIds(productTargetIds, validCategories);
+        for (BannerListVo row : rows) {
+            row.setTargetValid(isTargetVisible(row.getJumpType(), row.getTargetId(), validCategories, visibleProductIds));
+        }
+    }
+
+    private boolean isTargetVisible(Integer jumpType, Long targetId,
+                                    Map<Long, DdProductCategory> validCategories, Set<Long> visibleProductIds) {
+        if (jumpType == null) {
+            return false;
+        }
+        if (jumpType == JUMP_NONE) {
+            return true;
+        }
+        if (targetId == null) {
+            return false;
+        }
+        if (jumpType == JUMP_PRODUCT) {
+            return visibleProductIds.contains(targetId);
+        }
+        if (jumpType == JUMP_CATEGORY) {
+            return mallCatalogSupport.isCategoryVisible(targetId, validCategories);
+        }
+        return false;
     }
 
     private String normalizeText(String value) {
