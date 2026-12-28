@@ -46,6 +46,7 @@ export function canShowPickupCode(order) {
 
 /**
  * 订单提交异常分类（明确区分：登录失效、需要重新确认、业务拒绝、网络故障、结果未知）
+ * 仅依据后端业务状态码/HTTP状态码/网络错误类型判断，不通过中文错误提示内容判断
  */
 export const ORDER_SUBMIT_ERROR = {
   UNAUTHORIZED: 'UNAUTHORIZED',
@@ -55,32 +56,37 @@ export const ORDER_SUBMIT_ERROR = {
   RESULT_UNKNOWN: 'RESULT_UNKNOWN'
 }
 
+// 后端下单明确业务拒绝状态码（服务端确认未创建订单：参数/库存/商品状态/幂等标识冲突等）
+export const ORDER_CREATE_REJECTED_CODE = 422
+
 export function classifyOrderSubmitError(e) {
   if (!e) return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
   const hasBizCode = e.code !== undefined && e.code !== null && e.code !== ''
   const bizCode = hasBizCode ? Number(e.code) : 0
   const statusCode = e.statusCode !== undefined && e.statusCode !== null ? Number(e.statusCode) : 0
-  // 登录失效
+  // 登录失效：保留原请求，重新登录后恢复
   if (bizCode === 401 || statusCode === 401) {
     return ORDER_SUBMIT_ERROR.UNAUTHORIZED
   }
-  // 需要重新确认（服务端明确返回信息变化，未创建订单）
+  // 需要重新确认（服务端明确返回订单信息变化，未创建订单）
   if (bizCode === 409) {
     return ORDER_SUBMIT_ERROR.CONFIRM_REQUIRED
   }
-  // 服务端返回业务响应：500 或通用内部错误提示视为结果未知；其余明确业务错误码视为业务拒绝（未创建订单）
+  // 后端业务响应：仅 422 表示明确业务拒绝且确认未创建订单；其他业务码（含 500/未知码）一律按结果未知保留原请求
   if (hasBizCode) {
-    const msg = e.msg || ''
-    if (bizCode === 500 || msg === '服务器内部错误') {
-      return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
+    if (bizCode === ORDER_CREATE_REJECTED_CODE) {
+      return ORDER_SUBMIT_ERROR.BUSINESS_REJECTED
     }
-    return ORDER_SUBMIT_ERROR.BUSINESS_REJECTED
+    return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
   }
-  // HTTP 层异常：5xx 结果未知；4xx 明确业务拒绝
+  // HTTP 层异常：408 超时与 5xx 结果未知；其余 4xx（400/403/404/405/413/415/429 等）为请求被拒绝，未创建订单
   if (statusCode) {
-    return statusCode >= 500 ? ORDER_SUBMIT_ERROR.RESULT_UNKNOWN : ORDER_SUBMIT_ERROR.BUSINESS_REJECTED
+    if (statusCode >= 400 && statusCode < 500 && statusCode !== 408) {
+      return ORDER_SUBMIT_ERROR.BUSINESS_REJECTED
+    }
+    return ORDER_SUBMIT_ERROR.RESULT_UNKNOWN
   }
-  // 网络层异常：超时视为结果未知；其余网络失败（未连通/域名解析失败等）归类为网络故障
+  // 网络层异常：超时结果未知；其余网络失败归类为网络故障，二者均保留原请求安全重试
   const errMsg = typeof e.errMsg === 'string' ? e.errMsg.toLowerCase() : ''
   if (errMsg) {
     return errMsg.includes('timeout') ? ORDER_SUBMIT_ERROR.RESULT_UNKNOWN : ORDER_SUBMIT_ERROR.NETWORK_FAILURE

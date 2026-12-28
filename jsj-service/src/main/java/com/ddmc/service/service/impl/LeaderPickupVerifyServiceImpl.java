@@ -47,7 +47,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 团长端提货核销服务实现（L05）
@@ -76,6 +75,8 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     private static final int RATE_WINDOW_SECONDS = 60;
     /** 限流 Redis Key 前缀 */
     private static final String RATE_KEY_PREFIX = "dd:pickup:verify:rate:";
+    /** 无效提货码/非本人自提点提货码统一错误提示（不泄露其他消费者及其他自提点订单信息） */
+    private static final String PICKUP_CODE_INVALID_MSG = "提货码无效，请核对后重试";
     private static final DateTimeFormatter DATE_FORMATTER = OrderConstants.DATE_FORMATTER;
     private static final DateTimeFormatter DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -110,12 +111,12 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
         DdLeader leader = leaderManageService.requireLeaderBySysUserId(sysUserId);
         DdOrder order = ddOrderMapper.selectByPickupCode(code);
         if (order == null) {
-            throw new BusinessException("提货码无效，请核对后重试");
+            throw new BusinessException(PICKUP_CODE_INVALID_MSG);
         }
-        // 校验订单归属当前团长负责的自提点；非本人自提点与提货码错误返回同一提示，不泄露其他自提点订单信息
+        // 校验订单归属当前团长负责的自提点；非本人自提点与无效提货码使用统一错误提示，不泄露其他自提点订单信息
         DdPickupPoint point = order.getPickupPointId() == null ? null : ddPickupPointMapper.selectById(order.getPickupPointId());
         if (point == null || !Objects.equals(point.getLeaderId(), leader.getId())) {
-            throw new BusinessException("提货码无效或不属于本人负责的自提点");
+            throw new BusinessException(PICKUP_CODE_INVALID_MSG);
         }
         if (!OrderConstants.isPaid(order.getPayStatus())) {
             throw new BusinessException("订单未支付，不可核销");
@@ -139,13 +140,16 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
 
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public PickupVerifyResultVo verifyPickupCode(Long sysUserId, String pickupCode) {
+    public PickupVerifyResultVo verifyPickupCode(Long sysUserId, String pickupCode, Long orderId) {
         if (sysUserId == null) {
             throw new BusinessException("未获取到登录账号信息");
         }
         checkRateLimit(sysUserId, "verify", VERIFY_RATE_LIMIT);
-        // 后端再次严格校验提货码格式（去除前后空格、统一大写）
+        // 后端再次严格校验提货码格式（去除前后空格、统一大写）；提货码必填，不允许仅凭订单ID核销
         String code = PickupCodeSupport.normalizeAndValidate(pickupCode);
+        if (orderId == null) {
+            throw new BusinessException("订单信息不能为空，请重新查询提货码");
+        }
         DdLeader leader = leaderManageService.requireLeaderBySysUserId(sysUserId);
 
         // 统一锁顺序：dd_leader -> dd_pickup_point -> dd_order
@@ -153,23 +157,29 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
         if (lockedLeader == null) {
             throw new BusinessException("当前账号未绑定有效团长或账号/角色已失效，请联系平台管理员");
         }
-        // 按提货码定位订单（此时不加锁，仅用于按统一锁顺序先锁定所属自提点）
+        // 取得团长行锁后再次检查团长有效状态（团长启用 + 后台账号正常 + 社区团长角色有效），避免加锁期间被停用
+        DdLeader validLeader = ddLeaderMapper.selectValidLeaderBySysUserId(sysUserId);
+        if (validLeader == null || !Objects.equals(validLeader.getId(), lockedLeader.getId())
+                || !Objects.equals(lockedLeader.getStatus(), 1)) {
+            throw new BusinessException("当前账号未绑定有效团长或账号/角色已失效，请联系平台管理员");
+        }
+        // 按提货码定位订单（此时不加锁，仅用于按统一锁顺序先锁定所属自提点），并校验订单ID与实际提货码对应关系
         DdOrder snapshot = ddOrderMapper.selectByPickupCode(code);
-        if (snapshot == null) {
-            throw new BusinessException("提货码无效，请核对后重试");
+        if (snapshot == null || !Objects.equals(snapshot.getId(), orderId)) {
+            throw new BusinessException(PICKUP_CODE_INVALID_MSG);
         }
         DdPickupPoint lockedPoint = snapshot.getPickupPointId() == null ? null
                 : ddPickupPointMapper.lockById(snapshot.getPickupPointId());
         if (lockedPoint == null || !Objects.equals(lockedPoint.getLeaderId(), lockedLeader.getId())) {
-            throw new BusinessException("提货码无效或不属于本人负责的自提点");
+            throw new BusinessException(PICKUP_CODE_INVALID_MSG);
         }
-        // 锁定订单行并基于最新数据复核提货码、归属、支付状态及订单状态
+        // 锁定订单行并基于最新数据复核订单ID、提货码对应关系、归属、支付状态及订单状态
         DdOrder order = ddOrderMapper.lockById(snapshot.getId());
-        if (order == null || !Objects.equals(order.getPickupCode(), code)) {
-            throw new BusinessException("提货码无效，请核对后重试");
+        if (order == null || !Objects.equals(order.getId(), orderId) || !Objects.equals(order.getPickupCode(), code)) {
+            throw new BusinessException(PICKUP_CODE_INVALID_MSG);
         }
         if (!Objects.equals(order.getPickupPointId(), lockedPoint.getId())) {
-            throw new BusinessException("提货码无效或不属于本人负责的自提点");
+            throw new BusinessException(PICKUP_CODE_INVALID_MSG);
         }
         if (!OrderConstants.isPaid(order.getPayStatus())) {
             throw new BusinessException("订单未支付，不可核销");
@@ -225,8 +235,8 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
                 throw new BusinessException("核销记录保存失败，请重试");
             }
         } catch (DuplicateKeyException e) {
-            // 日志仅记录订单ID，不输出提货码
-            log.warn("提货核销触发唯一约束冲突, orderId={}", order.getId(), e);
+            // 仅记录异常类型与订单ID，禁止输出异常消息（避免泄露提货码等敏感信息）
+            log.warn("提货核销触发唯一约束冲突, orderId={}, errorType={}", order.getId(), e.getClass().getSimpleName());
             throw new BusinessException("该订单已核销，请勿重复操作");
         }
         log.info("提货核销成功, orderId={}, pickupPointId={}, leaderId={}",
@@ -359,18 +369,20 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     // ==================== 内部方法 ====================
 
     /**
-     * 按团长账户限流（复用现有 Redis，原子自增 + 窗口过期）
+     * 按团长账户限流（复用现有 Redis：Lua 脚本原子完成计数与过期时间设置，历史无限期键会被补设过期）
      */
     private void checkRateLimit(Long sysUserId, String action, int limit) {
         String key = RATE_KEY_PREFIX + action + ":" + sysUserId;
         long count;
         try {
-            count = jsjServiceRedisCache.increment(key, 1L);
-            if (count == 1L) {
-                jsjServiceRedisCache.expire(key, RATE_WINDOW_SECONDS, TimeUnit.SECONDS);
-            }
+            count = jsjServiceRedisCache.incrementWithExpire(key, RATE_WINDOW_SECONDS);
         } catch (Exception e) {
-            log.warn("提货码操作限流检查异常, action={}, userId={}", action, sysUserId, e);
+            // Redis 异常时安全拒绝请求，不执行后续查询/核销
+            log.warn("提货码操作限流检查异常, action={}, userId={}, errorType={}",
+                    action, sysUserId, e.getClass().getSimpleName());
+            throw new BusinessException("系统繁忙，请稍后重试");
+        }
+        if (count <= 0) {
             throw new BusinessException("系统繁忙，请稍后重试");
         }
         if (count > limit) {

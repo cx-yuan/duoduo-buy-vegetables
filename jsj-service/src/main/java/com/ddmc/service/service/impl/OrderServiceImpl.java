@@ -230,6 +230,20 @@ public class OrderServiceImpl implements IOrderService {
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public OrderCreateResultVo createOrder(Long userId, OrderCreateCommand command) {
+        try {
+            return doCreateOrder(userId, command);
+        } catch (BusinessException e) {
+            if (e.getCode() != null) {
+                // 409（需重新确认）等已明确错误码的业务异常原样抛出
+                throw e;
+            }
+            // 明确业务拒绝（参数校验/库存不足/商品失效/幂等标识冲突等）：事务回滚、订单未创建，
+            // 使用独立业务状态码供前端区分业务拒绝与结果未知
+            throw new BusinessException(e.getMessage(), OrderConstants.ORDER_CREATE_REJECTED_CODE);
+        }
+    }
+
+    private OrderCreateResultVo doCreateOrder(Long userId, OrderCreateCommand command) {
         if (userId == null) {
             throw new BusinessException("未登录");
         }
@@ -1215,14 +1229,10 @@ public class OrderServiceImpl implements IOrderService {
         // 仅本人已支付且待自提的有效订单返回完整提货码；已完成/待支付/待配送/配送中/已取消/已退款均不返回有效提货码
         boolean canShowCode = OrderConstants.canShowPickupCode(order.getOrderStatus(), order.getPayStatus());
         vo.setPickupCode(canShowCode ? order.getPickupCode() : null);
-        // 核销结果与核销时间来自真实核销记录，前端不得自行模拟
-        if (OrderConstants.isCompleted(order.getOrderStatus())) {
-            vo.setVerified(Boolean.TRUE);
-            vo.setVerifyTime(loadVerifyTime(order.getId()));
-        } else {
-            vo.setVerified(Boolean.FALSE);
-            vo.setVerifyTime(null);
-        }
+        // 核销结果与核销时间必须来源于真实核销记录（dd_pickup_verify_log），不根据订单状态推断
+        DdPickupVerifyLog verifyLog = loadVerifyLog(order.getId());
+        vo.setVerified(verifyLog != null);
+        vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());
@@ -1249,16 +1259,15 @@ public class OrderServiceImpl implements IOrderService {
     }
 
     /**
-     * 查询订单真实核销时间（dd_pickup_verify_log，uk_pickup_verify_order 唯一）
+     * 查询订单真实核销记录（dd_pickup_verify_log，uk_pickup_verify_order 唯一）
      */
-    private Date loadVerifyTime(Long orderId) {
+    private DdPickupVerifyLog loadVerifyLog(Long orderId) {
         if (orderId == null) {
             return null;
         }
-        DdPickupVerifyLog log = ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
+        return ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
                 .eq(DdPickupVerifyLog::getOrderId, orderId)
                 .last("limit 1"));
-        return log == null ? null : log.getVerifyTime();
     }
 
     private LocalDate nextPickupDate() {

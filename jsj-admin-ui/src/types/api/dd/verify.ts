@@ -5,6 +5,8 @@ import type { AdminOrderDetailVo } from './order'
 /** 提货码查询/核销入参 */
 export interface PickupCodeCommand {
   pickupCode?: string
+  /** 确认核销时与预览绑定的订单ID */
+  orderId?: string
 }
 
 /** 团长提货码查询结果（待核销订单信息，只读） */

@@ -78,6 +78,8 @@ service.interceptors.response.use((res: any) => {
     const code = res.data.code || 200
     // 获取错误信息
     const msg = errorCode[code] || res.data.msg || errorCode['default']
+    // 请求级配置：为 true 时由页面自行展示业务错误，拦截器不再弹出全局错误提示
+    const skipErrorToast = !!(res.config && res.config.skipErrorToast === true)
     // 二进制数据则直接返回
     if (res.request.responseType ===  'blob' || res.request.responseType ===  'arraybuffer') {
       return res.data
@@ -96,20 +98,27 @@ service.interceptors.response.use((res: any) => {
     }
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
     } else if (code === 500) {
-      ElMessage({ message: msg, type: 'error' })
-      return Promise.reject(new Error(msg))
+      if (!skipErrorToast) {
+        ElMessage({ message: msg, type: 'error' })
+      }
+      return Promise.reject(createBizError(code, msg))
     } else if (code === 601) {
-      ElMessage({ message: msg, type: 'warning' })
-      return Promise.reject(new Error(msg))
+      if (!skipErrorToast) {
+        ElMessage({ message: msg, type: 'warning' })
+      }
+      return Promise.reject(createBizError(code, msg))
     } else if (code !== 200) {
-      ElNotification.error({ title: msg })
-      return Promise.reject('error')
+      if (!skipErrorToast) {
+        ElNotification.error({ title: msg })
+      }
+      return Promise.reject(createBizError(code, msg))
     } else {
       return  Promise.resolve(res.data)
     }
   },
   (error: any) => {
     console.log('err' + error)
+    const skipErrorToast = !!(error && error.config && error.config.skipErrorToast === true)
     let { message } = error
     if (message == "Network Error") {
       message = "后端接口连接异常"
@@ -118,10 +127,20 @@ service.interceptors.response.use((res: any) => {
     } else if (message.includes("Request failed with status code")) {
       message = "系统接口" + message.slice(-3) + "异常"
     }
-    ElMessage({ message: message, type: 'error', duration: 5 * 1000 })
+    if (!skipErrorToast) {
+      ElMessage({ message: message, type: 'error', duration: 5 * 1000 })
+    }
     return Promise.reject(error)
   }
 )
+
+// 构造带业务码与业务消息的拒绝对象，供页面按 code/msg 展示明确业务错误
+function createBizError(code: any, msg: string) {
+  const error: any = new Error(msg)
+  error.code = code
+  error.msg = msg
+  return error
+}
 
 // 通用下载方法
 export function download(url: string, params: any, filename: string, config?: any) {

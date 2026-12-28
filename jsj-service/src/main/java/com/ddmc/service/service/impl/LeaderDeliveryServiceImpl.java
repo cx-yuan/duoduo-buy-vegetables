@@ -329,7 +329,9 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
                 }
                 return pickupCode;
             } catch (DuplicateKeyException e) {
-                log.warn("提货码唯一索引冲突，重试生成, orderId={}", order.getId(), e);
+                // 仅记录异常类型与订单ID，禁止输出异常消息（可能包含完整提货码）
+                log.warn("提货码唯一索引冲突，重试生成, orderId={}, attempt={}, errorType={}",
+                        order.getId(), attempt + 1, e.getClass().getSimpleName());
             }
         }
         throw new BusinessException("提货码生成冲突，请稍后重试");
@@ -369,18 +371,13 @@ public class LeaderDeliveryServiceImpl implements ILeaderDeliveryService {
         vo.setPickupContactName(order.getPickupContactName());
         vo.setPickupContactPhone(order.getPickupContactPhone());
         vo.setPickupDate(formatPickupDate(order.getPickupDate()));
-        // 团长端普通查询不返回完整提货码（消费者核销凭证），仅已完成订单展示真实核销时间
+        // 团长端普通查询不返回完整提货码（消费者核销凭证）；核销结果与时间来源于真实核销记录，不根据订单状态推断
         vo.setPickupCode(null);
-        if (OrderConstants.isCompleted(order.getOrderStatus())) {
-            vo.setVerified(Boolean.TRUE);
-            DdPickupVerifyLog verifyLog = ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
-                    .eq(DdPickupVerifyLog::getOrderId, order.getId())
-                    .last("limit 1"));
-            vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
-        } else {
-            vo.setVerified(Boolean.FALSE);
-            vo.setVerifyTime(null);
-        }
+        DdPickupVerifyLog verifyLog = ddPickupVerifyLogMapper.selectOne(Wrappers.<DdPickupVerifyLog>lambdaQuery()
+                .eq(DdPickupVerifyLog::getOrderId, order.getId())
+                .last("limit 1"));
+        vo.setVerified(verifyLog != null);
+        vo.setVerifyTime(verifyLog == null ? null : verifyLog.getVerifyTime());
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());

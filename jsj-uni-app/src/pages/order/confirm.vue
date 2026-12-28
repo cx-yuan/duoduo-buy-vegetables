@@ -454,7 +454,7 @@ const handleSubmit = async () => {
       // 明确业务拒绝（库存不足、商品失效、账号异常、参数/权限错误等）：服务端未创建订单，清除暂存并刷新
       clearPendingRequest()
       clientRequestId.value = generateRequestId()
-      uni.showToast({ title: (e && e.msg) || '订单提交失败，请稍后重试', icon: 'none' })
+      uni.showToast({ title: (e && (e.msg || e.message)) || '订单提交失败，请稍后重试', icon: 'none' })
       loadPreview(false)
     } else if (errorCategory === ORDER_SUBMIT_ERROR.NETWORK_FAILURE) {
       // 网络故障：请求可能未到达服务端，保留原请求标识与原始内容，安全重试不会重复下单

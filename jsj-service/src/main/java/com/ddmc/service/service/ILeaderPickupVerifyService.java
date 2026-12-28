@@ -23,10 +23,11 @@ public interface ILeaderPickupVerifyService {
     PickupVerifyOrderVo queryByPickupCode(Long sysUserId, String pickupCode);
 
     /**
-     * 确认核销（提货码二次校验；订单 3->4 并保存 finish_time，同事务写入 dd_pickup_verify_log；
+     * 确认核销（提货码二次校验，并校验订单ID与实际提货码的对应关系，禁止仅传订单ID绕过提货码；
+     * 订单 3->4 并保存 finish_time，同事务写入 dd_pickup_verify_log；
      * 重复核销幂等返回原核销记录，不覆盖原核销人、不重复生成记录）
      */
-    PickupVerifyResultVo verifyPickupCode(Long sysUserId, String pickupCode);
+    PickupVerifyResultVo verifyPickupCode(Long sysUserId, String pickupCode, Long orderId);
 
     /**
      * 团长端核销记录列表（仅本人所属自提点，提货码脱敏；leaderId 由管理端在 startPage 之前解析）

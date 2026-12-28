@@ -15,8 +15,10 @@
               size="large"
               maxlength="8"
               clearable
+              :disabled="isBusy"
               placeholder="请输入8位提货码"
               @input="handleCodeInput"
+              @clear="handleCodeClear"
               @keyup.enter="handleQueryCode"
             />
             <el-button
@@ -24,11 +26,11 @@
               size="large"
               icon="Search"
               :loading="querying"
-              :disabled="verifying"
+              :disabled="isBusy"
               @click="handleQueryCode"
               v-hasPermi="['dd:leaderVerify:query']"
             >查询订单</el-button>
-            <el-button size="large" :disabled="querying || verifying" @click="resetVerify">清空</el-button>
+            <el-button size="large" :disabled="isBusy" @click="resetVerify">清空</el-button>
           </div>
           <el-alert
             v-if="feedback"
@@ -51,7 +53,7 @@
               type="primary"
               icon="CircleCheck"
               :loading="verifying"
-              :disabled="querying"
+              :disabled="isBusy || !queryOrder || !boundOrderId || boundCode !== (pickupCode || '').trim().toUpperCase()"
               @click="handleConfirmVerify"
               v-hasPermi="['dd:leaderVerify:verify']"
             >确认核销</el-button>
@@ -315,8 +317,21 @@ const activeTab = ref<string>('verify')
 const pickupCode = ref<string>('')
 const querying = ref<boolean>(false)
 const verifying = ref<boolean>(false)
+// 确认核销弹窗打开期间锁定输入与操作，避免弹窗打开后输入变化造成订单错配
+const confirmOpen = ref<boolean>(false)
 const queryOrder = ref<PickupVerifyOrderVo | null>(null)
+// 与当前订单预览绑定的提货码与订单ID（确认核销时仅使用绑定值提交）
+const boundCode = ref<string>('')
+const boundOrderId = ref<string>('')
 const feedback = ref<{ type: 'success' | 'warning' | 'error' | 'info'; title: string; desc: string } | null>(null)
+
+// 查询中、确认弹窗打开期间及核销提交期间禁止输入变化与重复操作
+const isBusy = computed<boolean>(() => querying.value || verifying.value || confirmOpen.value)
+
+// 查询序号：输入变化或发起新查询时递增，过期异步结果直接丢弃，防止覆盖当前输入对应的订单
+let querySeq = 0
+// 当前正在执行的查询序号，仅该查询结束后才释放查询中状态
+let activeQuerySeq = 0
 
 const pickupOptions = ref<PickupPointListVo[]>([])
 const logList = ref<LeaderVerifyLogListVo[]>([])
@@ -355,9 +370,31 @@ function skuText(item?: any) {
 
 // ==================== 提货核销 ====================
 
+/**
+ * 使当前订单预览失效（输入变化/清空/核销完成后调用）：
+ * 清除预览与绑定关系，并递增查询序号使进行中的旧查询结果失效
+ */
+function invalidatePreview() {
+  querySeq++
+  queryOrder.value = null
+  boundCode.value = ''
+  boundOrderId.value = ''
+}
+
 function handleCodeInput(value: string) {
+  if (isBusy.value) return
   // 统一大写并过滤非法字符，最多8位
   pickupCode.value = (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+  // 输入内容一旦变化，立即使原订单预览及旧反馈失效，避免旧预览与新提货码错配
+  invalidatePreview()
+  feedback.value = null
+}
+
+function handleCodeClear() {
+  if (isBusy.value) return
+  pickupCode.value = ''
+  invalidatePreview()
+  feedback.value = null
 }
 
 function setFeedback(type: 'success' | 'warning' | 'error' | 'info', title: string, desc: string) {
@@ -365,15 +402,19 @@ function setFeedback(type: 'success' | 'warning' | 'error' | 'info', title: stri
 }
 
 function resetVerify() {
-  if (querying.value || verifying.value) return
+  if (isBusy.value) return
   pickupCode.value = ''
-  queryOrder.value = null
+  invalidatePreview()
   feedback.value = null
 }
 
+function normalizeInputCode() {
+  return (pickupCode.value || '').trim().toUpperCase()
+}
+
 function handleQueryCode() {
-  if (querying.value || verifying.value) return
-  const code = (pickupCode.value || '').trim().toUpperCase()
+  if (isBusy.value) return
+  const code = normalizeInputCode()
   pickupCode.value = code
   if (!code) {
     setFeedback('warning', '请输入提货码', '请输入消费者出示的8位提货码后再查询订单')
@@ -383,52 +424,88 @@ function handleQueryCode() {
     setFeedback('warning', '提货码格式不正确', '提货码为8位字母数字（不含 0、O、1、I），请核对后重新输入')
     return
   }
+  // 发起新查询：递增序号并使旧预览失效，旧异步结果将被丢弃
+  const seq = ++querySeq
+  activeQuerySeq = seq
   querying.value = true
   feedback.value = null
   queryOrder.value = null
+  boundCode.value = ''
+  boundOrderId.value = ''
   queryPickupOrder({ pickupCode: code }).then(response => {
-    queryOrder.value = response.data || null
-    if (!queryOrder.value) {
+    // 过期查询或输入已变化：丢弃结果，不覆盖当前输入对应的订单
+    if (seq !== querySeq || normalizeInputCode() !== code) return
+    const order = response.data || null
+    if (!order || !order.orderId) {
       setFeedback('error', '查询失败', '未查询到可核销订单，请核对提货码')
+      return
     }
+    // 查询成功的提货码与返回订单信息绑定
+    queryOrder.value = order
+    boundCode.value = code
+    boundOrderId.value = order.orderId
   }).catch((e: any) => {
+    if (seq !== querySeq || normalizeInputCode() !== code) return
     queryOrder.value = null
-    setFeedback('error', '查询失败', (e && e.msg) || '提货码无效或查询失败，请核对后重试')
+    boundCode.value = ''
+    boundOrderId.value = ''
+    setFeedback('error', '查询失败', (e && (e.msg || e.message)) || '提货码无效或查询失败，请核对后重试')
   }).finally(() => {
-    querying.value = false
+    if (seq === activeQuerySeq) {
+      querying.value = false
+    }
   })
 }
 
 function handleConfirmVerify() {
-  if (verifying.value || querying.value || !queryOrder.value) return
+  if (isBusy.value) return
   const order = queryOrder.value
-  const code = (pickupCode.value || '').trim().toUpperCase()
+  const code = boundCode.value
+  const orderId = boundOrderId.value
+  // 预览必须与当前输入提货码一致，且已绑定订单ID，否则拒绝核销
+  if (!order || !orderId || !code || normalizeInputCode() !== code) {
+    invalidatePreview()
+    setFeedback('warning', '订单预览已失效', '提货码已变更或订单预览已失效，请重新查询订单后再核销')
+    return
+  }
+  confirmOpen.value = true
   proxy.$modal.confirm(
     '确认核销订单"' + (order.orderNo || '') + '"吗？\n共 ' + (order.totalQuantity ?? 0) + ' 件商品，实付金额 ' +
     formatCent(order.paidAmountCent) + '。\n请先确认消费者已实际领取全部商品，核销后订单将标记为已完成且不可撤销。'
   ).then(() => {
     if (verifying.value) return
     verifying.value = true
-    verifyPickupOrder({ pickupCode: code }).then((response: any) => {
+    // 使用与预览绑定的提货码及订单ID提交，后端同时校验两者对应关系
+    verifyPickupOrder({ pickupCode: code, orderId: orderId }).then((response: any) => {
       const result = response.data || {}
-      if (result.verifyStatus === 2) {
-        setFeedback('warning', '该订单已核销', result.message || ('该订单已于 ' + (result.verifyTime || '—') + ' 核销，请勿重复操作'))
-      } else {
-        setFeedback('success', '核销成功', '订单 ' + (result.orderNo || order.orderNo || '') + ' 已完成，核销时间：' +
-          (result.verifyTime || '—') + '，核销团长：' + (result.leaderName || '—'))
-      }
-      queryOrder.value = null
+      const fb = result.verifyStatus === 2
+        ? {
+            type: 'warning' as const,
+            title: '该订单已核销',
+            desc: result.message || ('该订单已于 ' + (result.verifyTime || '—') + ' 核销，请勿重复操作')
+          }
+        : {
+            type: 'success' as const,
+            title: '核销成功',
+            desc: '订单 ' + (result.orderNo || order.orderNo || '') + ' 已完成，核销时间：' +
+              (result.verifyTime || '—') + '，核销团长：' + (result.leaderName || '—')
+          }
+      // 核销完成：清空输入并失效已绑定预览，避免重复提交同一订单
       pickupCode.value = ''
+      invalidatePreview()
+      feedback.value = fb
       if (logLoaded.value) {
         getLogList()
       }
     }).catch((e: any) => {
-      setFeedback('error', '核销失败', (e && e.msg) || '核销失败，请刷新订单后重试')
+      setFeedback('error', '核销失败', (e && (e.msg || e.message)) || '核销失败，请刷新订单后重试')
     }).finally(() => {
       verifying.value = false
+      confirmOpen.value = false
     })
   }).catch(() => {
-    // 取消操作
+    // 取消确认弹窗：保留当前预览与输入，解除操作锁定
+    confirmOpen.value = false
   })
 }
 

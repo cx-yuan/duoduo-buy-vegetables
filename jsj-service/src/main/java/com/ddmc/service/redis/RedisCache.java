@@ -2,9 +2,12 @@ package com.ddmc.service.redis;
 
 import jakarta.annotation.Resource;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -15,8 +18,36 @@ import java.util.concurrent.TimeUnit;
 @Component("jsjServiceRedisCache")
 public class RedisCache {
 
+    /**
+     * 原子计数并保证过期时间（Lua 脚本）：首次计数或历史键无过期时间时设置窗口过期，
+     * 避免 INCR 与 EXPIRE 分离执行导致的限流窗口失效或历史无限期键
+     */
+    private static final DefaultRedisScript<Long> INCR_WITH_EXPIRE_SCRIPT;
+
+    static {
+        INCR_WITH_EXPIRE_SCRIPT = new DefaultRedisScript<>();
+        INCR_WITH_EXPIRE_SCRIPT.setResultType(Long.class);
+        INCR_WITH_EXPIRE_SCRIPT.setScriptText(
+                "local current = redis.call('INCR', KEYS[1]) "
+                        + "if current == 1 or redis.call('TTL', KEYS[1]) < 0 then "
+                        + "redis.call('EXPIRE', KEYS[1], ARGV[1]) end "
+                        + "return current");
+    }
+
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
+
+    /**
+     * 原子自增并在首次或历史键无过期时间时设置过期（限流计数使用）
+     */
+    public long incrementWithExpire(String key, long windowSeconds) {
+        Long value = stringRedisTemplate.execute(INCR_WITH_EXPIRE_SCRIPT,
+                Collections.singletonList(key), String.valueOf(windowSeconds));
+        return value == null ? 0L : value;
+    }
 
     public <T> void setCacheObject(String key, T value) {
         redisTemplate.opsForValue().set(key, value);

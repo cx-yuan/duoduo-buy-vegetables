@@ -58,7 +58,8 @@ public class DdLeaderVerifyController extends BaseController
     public AjaxResult verify(@RequestBody PickupCodeCommand command)
     {
         String pickupCode = command == null ? null : command.getPickupCode();
-        return success(leaderPickupVerifyService.verifyPickupCode(getUserId(), pickupCode));
+        Long orderId = command == null ? null : command.getOrderId();
+        return success(leaderPickupVerifyService.verifyPickupCode(getUserId(), pickupCode, orderId));
     }
 
     /**
