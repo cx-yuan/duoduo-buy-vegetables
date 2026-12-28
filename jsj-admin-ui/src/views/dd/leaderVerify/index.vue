@@ -77,6 +77,15 @@
           </el-descriptions>
 
           <div class="detail-section-title">商品清单（请核对商品与数量）</div>
+          <el-alert
+            v-if="hasFeedbackReminders"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="verify-reminder"
+            title="配送异常提醒"
+            :description="feedbackReminderText"
+          />
           <el-table :data="queryOrder.items || []" border size="small">
             <el-table-column label="图片" width="66" align="center">
               <template #default="scope">
@@ -107,6 +116,7 @@
 
           <div class="verify-result-tip">
             查询结果仅供核对，不改变订单状态；点击“确认核销”前请确认消费者已实际领取全部商品，核销后订单将变为已完成且不可撤销。
+            如消费者未领取完整商品，请勿核销，保持待自提状态并引导后续通过售后退款业务处理。
           </div>
         </div>
       </el-tab-pane>
@@ -299,6 +309,7 @@ import { listLeaderPickupPoints } from '@/api/dd/pickup'
 import { formatCent } from '@/utils/money'
 import type {
   PickupVerifyOrderVo,
+  PickupVerifyFeedbackRemindVo,
   LeaderVerifyLogListVo,
   LeaderVerifyLogQueryParams,
   LeaderVerifyLogDetailVo
@@ -332,6 +343,26 @@ const isBusy = computed<boolean>(() => querying.value || verifying.value || conf
 let querySeq = 0
 // 当前正在执行的查询序号，仅该查询结束后才释放查询中状态
 let activeQuerySeq = 0
+
+// 配送异常提醒：仅根据当前订单涉及SKU展示所属批次真实异常反馈，不代表本订单实际缺货，不作为禁止核销依据
+const feedbackReminders = computed<PickupVerifyFeedbackRemindVo[]>(() => {
+  return (queryOrder.value && queryOrder.value.feedbackReminders) || []
+})
+const hasFeedbackReminders = computed<boolean>(() => feedbackReminders.value.length > 0)
+const feedbackReminderText = computed<string>(() => {
+  if (feedbackReminders.value.length === 0) return ''
+  const lines = feedbackReminders.value.map(item => {
+    const parts: string[] = []
+    if (Number(item.shortageQuantity || 0) > 0) parts.push('短缺 ' + item.shortageQuantity)
+    if (Number(item.damageQuantity || 0) > 0) parts.push('破损 ' + item.damageQuantity)
+    if (Number(item.otherQuantity || 0) > 0) parts.push('其他异常 ' + item.otherQuantity)
+    const spec = item.specText && item.specText !== '默认' ? item.specText : ''
+    const name = [item.spuName, item.skuName, spec].filter(Boolean).join(' / ') || '商品'
+    return name + '：' + (parts.join('、') || '有异常反馈')
+  })
+  return '该订单涉及商品在所属配送批次存在异常反馈记录（' + lines.join('；') +
+    '）。异常反馈不等同于本订单实际缺货，请核对消费者是否已实际领取完整商品；如未领取完整商品，请勿核销，保持待自提状态并引导后续通过售后退款业务处理。'
+})
 
 const pickupOptions = ref<PickupPointListVo[]>([])
 const logList = ref<LeaderVerifyLogListVo[]>([])
@@ -471,7 +502,10 @@ function handleConfirmVerify() {
   confirmOpen.value = true
   proxy.$modal.confirm(
     '确认核销订单"' + (order.orderNo || '') + '"吗？\n共 ' + (order.totalQuantity ?? 0) + ' 件商品，实付金额 ' +
-    formatCent(order.paidAmountCent) + '。\n请先确认消费者已实际领取全部商品，核销后订单将标记为已完成且不可撤销。'
+    formatCent(order.paidAmountCent) + '。\n请先确认消费者已实际领取全部商品，核销后订单将标记为已完成且不可撤销。' +
+    (hasFeedbackReminders.value
+      ? '\n注意：该订单涉及商品存在配送异常反馈记录，请再次确认消费者已实际领取完整商品；如未领取完整商品，请勿核销，保持待自提状态后续通过售后退款业务处理。'
+      : '')
   ).then(() => {
     if (verifying.value) return
     verifying.value = true
@@ -686,6 +720,10 @@ loadPickupOptions()
   font-size: 12px;
   color: var(--el-text-color-secondary);
   line-height: 1.6;
+}
+
+.verify-reminder {
+  margin-bottom: 12px;
 }
 
 .dd-leader-verify-page .goods-thumb,

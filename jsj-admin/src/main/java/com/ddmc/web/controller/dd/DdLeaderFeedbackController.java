@@ -73,7 +73,8 @@ public class DdLeaderFeedbackController extends BaseController
         // 操作人取当前登录后台账号ID，服务端按真实团长与批次数据填写所属自提点/团长ID
         command.setOperatorId(getUserId());
         Long id = leaderDeliveryFeedbackService.submitFeedback(getUserId(), command);
-        return success(id);
+        // 雪花ID统一按字符串返回，避免前端 JavaScript 精度丢失
+        return success(id == null ? null : String.valueOf(id));
     }
 
     /**

@@ -254,8 +254,12 @@ public class LeaderDeliveryFeedbackServiceImpl implements ILeaderDeliveryFeedbac
         }
         LeaderFeedbackQuery condition = normalizeQuery(query);
         List<LeaderFeedbackListVo> list = ddDeliveryFeedbackMapper.selectLeaderFeedbackList(leaderId, condition);
-        if (list == null || list.isEmpty()) {
+        if (list == null) {
             return new ArrayList<>();
+        }
+        if (list.isEmpty()) {
+            // 保留 PageHelper 原始分页对象（Page 为 List 子类，携带 total），避免空页丢失总记录数
+            return list;
         }
         // 批量加载本页涉及批次的商品快照，避免 N+1
         Map<String, FeedbackSkuSnapshotRow> snapshotMap = loadSnapshotsForList(list);

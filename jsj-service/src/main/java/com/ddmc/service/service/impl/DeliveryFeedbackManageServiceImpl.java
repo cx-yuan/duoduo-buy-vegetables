@@ -36,8 +36,12 @@ public class DeliveryFeedbackManageServiceImpl implements IDeliveryFeedbackManag
     public List<AdminFeedbackListVo> selectFeedbackList(AdminFeedbackQuery query) {
         AdminFeedbackQuery condition = normalizeQuery(query);
         List<AdminFeedbackListVo> list = ddDeliveryFeedbackMapper.selectAdminFeedbackList(condition);
-        if (list == null || list.isEmpty()) {
+        if (list == null) {
             return new ArrayList<>();
+        }
+        if (list.isEmpty()) {
+            // 保留 PageHelper 原始分页对象（Page 为 List 子类，携带 total），避免空页丢失总记录数
+            return list;
         }
         // 批量加载本页涉及批次的商品快照（应配送数量、商品名称/规格等），避免 N+1
         Set<Long> batchIds = new HashSet<>();

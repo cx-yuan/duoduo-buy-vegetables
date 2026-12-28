@@ -60,4 +60,9 @@ public class PickupVerifyOrderVo {
     private Date createTime;
 
     private List<OrderItemVo> items = new ArrayList<>();
+
+    /**
+     * 订单涉及商品的配送异常提醒（来自所属批次真实异常反馈记录，仅作提醒，不作为禁止核销依据）
+     */
+    private List<PickupVerifyFeedbackRemindVo> feedbackReminders = new ArrayList<>();
 }

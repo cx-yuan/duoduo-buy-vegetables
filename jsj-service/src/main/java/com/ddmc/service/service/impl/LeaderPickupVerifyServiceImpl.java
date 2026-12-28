@@ -4,14 +4,15 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ddmc.common.exception.BusinessException;
 import com.ddmc.service.dto.delivery.LeaderOrderDetailVo;
+import com.ddmc.service.dto.feedback.OrderSkuFeedbackRow;
 import com.ddmc.service.dto.order.OrderDetailVo;
 import com.ddmc.service.dto.order.OrderItemVo;
 import com.ddmc.service.dto.verify.LeaderVerifyLogDetailVo;
 import com.ddmc.service.dto.verify.LeaderVerifyLogListVo;
 import com.ddmc.service.dto.verify.LeaderVerifyLogQuery;
+import com.ddmc.service.dto.verify.PickupVerifyFeedbackRemindVo;
 import com.ddmc.service.dto.verify.PickupVerifyOrderVo;
 import com.ddmc.service.dto.verify.PickupVerifyResultVo;
-import com.ddmc.service.mapper.DdDeliveryBatchMapper;
 import com.ddmc.service.mapper.DdDeliveryBatchOrderMapper;
 import com.ddmc.service.mapper.DdDeliveryFeedbackMapper;
 import com.ddmc.service.mapper.DdLeaderMapper;
@@ -48,6 +49,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
@@ -89,8 +92,6 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     private DdLeaderMapper ddLeaderMapper;
     @Resource
     private DdPickupPointMapper ddPickupPointMapper;
-    @Resource
-    private DdDeliveryBatchMapper ddDeliveryBatchMapper;
     @Resource
     private DdDeliveryBatchOrderMapper ddDeliveryBatchOrderMapper;
     @Resource
@@ -142,7 +143,6 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
         if (ddOrderMapper.countReceivedBatchByOrderId(order.getId()) <= 0) {
             throw new BusinessException("订单关联配送批次尚未确认收货，暂不可核销");
         }
-        requireNoShortageDamageFeedback(order.getId());
         return buildVerifyOrderVo(order);
     }
 
@@ -182,15 +182,6 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
                 : ddPickupPointMapper.lockById(snapshot.getPickupPointId());
         if (lockedPoint == null || !Objects.equals(lockedPoint.getLeaderId(), lockedLeader.getId())) {
             throw new BusinessException(PICKUP_CODE_INVALID_MSG);
-        }
-        // 与异常反馈提交保持统一锁序：dd_leader -> dd_pickup_point -> dd_delivery_batch -> dd_order；
-        // 所属配送批次存在商品短缺/破损异常反馈且未处理完成前，不允许核销
-        Long batchId = ddDeliveryBatchOrderMapper.selectBatchIdByOrderId(snapshot.getId());
-        if (batchId != null) {
-            ddDeliveryBatchMapper.lockBatchById(batchId);
-            if (ddDeliveryFeedbackMapper.countShortageDamageByBatchId(batchId) > 0) {
-                throw new BusinessException("该订单所属配送批次存在商品短缺或破损异常，未处理完成前暂不可核销");
-            }
         }
         // 锁定订单行并基于最新数据复核订单ID、提货码对应关系、归属、支付状态及订单状态
         DdOrder order = ddOrderMapper.lockById(snapshot.getId());
@@ -388,16 +379,6 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
     // ==================== 内部方法 ====================
 
     /**
-     * 校验订单所属配送批次不存在未处理完成的商品短缺/破损异常反馈
-     */
-    private void requireNoShortageDamageFeedback(Long orderId) {
-        Long batchId = ddDeliveryBatchOrderMapper.selectBatchIdByOrderId(orderId);
-        if (batchId != null && ddDeliveryFeedbackMapper.countShortageDamageByBatchId(batchId) > 0) {
-            throw new BusinessException("该订单所属配送批次存在商品短缺或破损异常，未处理完成前暂不可核销");
-        }
-    }
-
-    /**
      * 按团长账户限流（复用现有 Redis：Lua 脚本原子完成计数与过期时间设置，历史无限期键会被补设过期）
      */
     private void checkRateLimit(Long sysUserId, String action, int limit) {
@@ -464,7 +445,68 @@ public class LeaderPickupVerifyServiceImpl implements ILeaderPickupVerifyService
             }
         }
         vo.setItems(itemVos);
+        // 仅作提醒：根据当前订单涉及SKU汇总所属批次的真实异常反馈记录，不代表本订单实际缺货，不作为禁止核销依据
+        vo.setFeedbackReminders(buildFeedbackReminders(order.getId(), items));
         return vo;
+    }
+
+    /**
+     * 构建订单涉及商品的配送异常提醒（按 SKU 汇总所属批次短缺/破损/其他异常反馈数量）
+     */
+    private List<PickupVerifyFeedbackRemindVo> buildFeedbackReminders(Long orderId, List<DdOrderItem> items) {
+        List<PickupVerifyFeedbackRemindVo> result = new ArrayList<>();
+        if (orderId == null || items == null || items.isEmpty()) {
+            return result;
+        }
+        Long batchId = ddDeliveryBatchOrderMapper.selectBatchIdByOrderId(orderId);
+        if (batchId == null) {
+            return result;
+        }
+        List<Long> skuIds = new ArrayList<>();
+        Map<Long, DdOrderItem> itemMap = new HashMap<>();
+        for (DdOrderItem item : items) {
+            if (item.getSkuId() != null && !itemMap.containsKey(item.getSkuId())) {
+                itemMap.put(item.getSkuId(), item);
+                skuIds.add(item.getSkuId());
+            }
+        }
+        if (skuIds.isEmpty()) {
+            return result;
+        }
+        List<OrderSkuFeedbackRow> rows = ddDeliveryFeedbackMapper.selectOrderSkuFeedbackSummary(batchId, skuIds);
+        if (rows == null || rows.isEmpty()) {
+            return result;
+        }
+        Map<Long, PickupVerifyFeedbackRemindVo> remindMap = new LinkedHashMap<>();
+        for (OrderSkuFeedbackRow row : rows) {
+            if (row.getSkuId() == null) {
+                continue;
+            }
+            PickupVerifyFeedbackRemindVo remind = remindMap.computeIfAbsent(row.getSkuId(), skuId -> {
+                PickupVerifyFeedbackRemindVo vo = new PickupVerifyFeedbackRemindVo();
+                DdOrderItem item = itemMap.get(skuId);
+                vo.setSkuId(skuId);
+                if (item != null) {
+                    vo.setSpuName(item.getSpuName());
+                    vo.setSkuName(item.getSkuName());
+                    vo.setSpecText(item.getSpecText());
+                }
+                vo.setShortageQuantity(0);
+                vo.setDamageQuantity(0);
+                vo.setOtherQuantity(0);
+                return vo;
+            });
+            int quantity = row.getQuantity() == null ? 0 : row.getQuantity();
+            if (Objects.equals(row.getFeedbackType(), 1)) {
+                remind.setShortageQuantity(remind.getShortageQuantity() + quantity);
+            } else if (Objects.equals(row.getFeedbackType(), 2)) {
+                remind.setDamageQuantity(remind.getDamageQuantity() + quantity);
+            } else if (Objects.equals(row.getFeedbackType(), 3)) {
+                remind.setOtherQuantity(remind.getOtherQuantity() + quantity);
+            }
+        }
+        result.addAll(remindMap.values());
+        return result;
     }
 
     private PickupVerifyResultVo buildAlreadyResult(DdOrder order, DdPickupVerifyLog existing) {

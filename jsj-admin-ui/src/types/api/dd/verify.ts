@@ -9,6 +9,17 @@ export interface PickupCodeCommand {
   orderId?: string
 }
 
+/** 订单涉及商品的配送异常提醒（来自所属批次真实异常反馈记录，仅提醒，不代表本订单实际缺货） */
+export interface PickupVerifyFeedbackRemindVo {
+  skuId?: string
+  spuName?: string
+  skuName?: string
+  specText?: string
+  shortageQuantity?: number
+  damageQuantity?: number
+  otherQuantity?: number
+}
+
 /** 团长提货码查询结果（待核销订单信息，只读） */
 export interface PickupVerifyOrderVo {
   orderId?: string
@@ -26,6 +37,7 @@ export interface PickupVerifyOrderVo {
   payTime?: string
   createTime?: string
   items?: AdminOrderItemVo[]
+  feedbackReminders?: PickupVerifyFeedbackRemindVo[]
 }
 
 /** 团长确认核销结果（verifyStatus：1=本次核销成功，2=该订单已核销） */

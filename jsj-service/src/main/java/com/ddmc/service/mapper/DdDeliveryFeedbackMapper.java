@@ -54,9 +54,10 @@ public interface DdDeliveryFeedbackMapper extends BaseMapper<DdDeliveryFeedback>
                                @Param("content") String content);
 
     /**
-     * 统计批次内短缺/破损异常反馈数量（未处理完成前限制核销）
+     * 统计订单涉及SKU在所属批次的异常反馈数量（按 SKU + 异常类型聚合，用于核销页配送异常提醒）
      */
-    int countShortageDamageByBatchId(@Param("batchId") Long batchId);
+    List<com.ddmc.service.dto.feedback.OrderSkuFeedbackRow> selectOrderSkuFeedbackSummary(@Param("batchId") Long batchId,
+                                                                                        @Param("skuIds") List<Long> skuIds);
 
     /**
      * 团长端配送异常反馈列表（仅本人所属自提点）

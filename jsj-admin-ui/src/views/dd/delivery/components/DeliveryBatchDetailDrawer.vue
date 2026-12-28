@@ -152,6 +152,8 @@ const baseUrl = import.meta.env.VITE_APP_BASE_API
 
 const detail = ref<DeliveryBatchDetailVo>({})
 const detailLoading = ref<boolean>(false)
+// 请求序号：批次切换/关闭抽屉后旧请求响应直接丢弃，只有当前有效请求才能结束加载状态
+let detailSeq = 0
 
 function resolveImageUrl(url?: string) {
   if (!url) return ''
@@ -169,15 +171,24 @@ function skuText(item?: DeliverySkuSummaryVo) {
 
 function loadDetail(batchId?: string) {
   const id = batchId === undefined ? props.batchId : batchId
+  const seq = ++detailSeq
   detail.value = {}
-  if (!id) return
+  if (!id) {
+    detailLoading.value = false
+    return
+  }
   detailLoading.value = true
   getDeliveryBatch(id).then(response => {
+    // 过期请求响应直接丢弃，防止旧批次数据覆盖当前批次
+    if (seq !== detailSeq) return
     detail.value = response.data || {}
   }).catch(() => {
     // 请求异常已由全局拦截器提示
   }).finally(() => {
-    detailLoading.value = false
+    // 只有当前有效请求才能结束加载状态
+    if (seq === detailSeq) {
+      detailLoading.value = false
+    }
   })
 }
 
@@ -192,6 +203,10 @@ function close() {
 watch(() => props.modelValue, (visible: boolean) => {
   if (visible) {
     loadDetail()
+  } else {
+    // 关闭抽屉时使进行中的请求失效并结束加载状态
+    detailSeq++
+    detailLoading.value = false
   }
 })
 

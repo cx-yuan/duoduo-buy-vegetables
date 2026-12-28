@@ -20,7 +20,7 @@
             #{orderId}
         </foreach>
     </select>
-    <!-- 查询订单所属配送批次ID（核销前校验批次异常反馈使用） -->
+    <!-- 查询订单所属配送批次ID（核销查询时获取所属批次用于展示SKU配送异常提醒） -->
     <select id="selectBatchIdByOrderId" resultType="java.lang.Long">
         SELECT batch_id
         FROM dd_delivery_batch_order

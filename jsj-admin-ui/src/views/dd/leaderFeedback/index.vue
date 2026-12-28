@@ -119,6 +119,9 @@
       width="880px"
       append-to-body
       :close-on-click-modal="false"
+      :close-on-press-escape="!submitting"
+      :show-close="!submitting"
+      :before-close="handleBeforeClose"
       class="dd-feedback-dialog"
       @closed="handleDialogClosed"
     >
@@ -229,7 +232,7 @@
                   clearable
                   filterable
                   style="width: 100%"
-                  :disabled="submitting || summaryLoading"
+                  :disabled="submitting || summaryLoading || !summaryReady"
                   @change="handleSkuChange"
                 >
                   <el-option
@@ -237,6 +240,7 @@
                     :key="item.skuId"
                     :label="skuOptionLabel(item)"
                     :value="item.skuId"
+                    :disabled="isSkuDisabled(item)"
                   />
                 </el-select>
               </el-form-item>
@@ -251,13 +255,16 @@
                 <el-input-number
                   v-model="form.quantity"
                   :min="1"
-                  :max="quantityMax"
+                  :max="Math.max(1, quantityMax)"
                   :precision="0"
-                  :disabled="submitting || !form.skuId"
+                  :disabled="submitting || quantityInputDisabled"
                   controls-position="right"
                   placeholder="请输入异常数量"
                   style="width: 100%"
                 />
+                <div class="zero-tip" v-if="zeroAvailableSelected">
+                  该商品可反馈数量为0，不能继续提交商品短缺或破损反馈
+                </div>
               </el-form-item>
             </el-col>
             <el-col :span="24">
@@ -284,7 +291,7 @@
           <el-button
             type="primary"
             :loading="submitting"
-            :disabled="summaryLoading || submitting"
+            :disabled="summaryLoading || submitting || !summaryReady"
             @click="submitForm"
           >提交反馈</el-button>
           <el-button :disabled="submitting" @click="addOpen = false">取 消</el-button>
@@ -353,7 +360,8 @@
 </template>
 
 <script setup lang="ts" name="DdLeaderFeedback">
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { onActivated, onDeactivated } from 'vue'
 import {
   listFeedbackBatchOptions,
   getFeedbackBatchSummary,
@@ -373,6 +381,7 @@ import type {
 import type { PickupPointListVo } from '@/types/api/dd/pickup'
 
 const route = useRoute()
+const router = useRouter()
 const { proxy } = getCurrentInstance() as any
 const { dd_delivery_feedback_type, dd_delivery_batch_status } = proxy.useDict(
   'dd_delivery_feedback_type',
@@ -404,9 +413,13 @@ const queryParams = reactive<LeaderFeedbackQueryParams>({
 // ---------- 新增反馈弹窗 ----------
 const addOpen = ref<boolean>(false)
 const summaryLoading = ref<boolean>(false)
+const summaryReady = ref<boolean>(false)
 const submitting = ref<boolean>(false)
 const addFormRef = ref<any>(null)
 const summary = ref<FeedbackBatchSummaryVo>({})
+// 批次商品汇总请求序号：仅当前有效请求可更新汇总/结束加载状态，防止旧响应覆盖当前批次
+let summarySeq = 0
+let activeSummarySeq = 0
 
 const form = reactive<{
   batchId: string | undefined
@@ -455,6 +468,26 @@ const quantityMax = computed<number>(() => {
   }
   return Math.max(0, Number(sku.deliverQuantity || 0))
 })
+
+const isShortageOrDamage = computed<boolean>(() => {
+  return form.feedbackType === FEEDBACK_TYPE_SHORTAGE || form.feedbackType === FEEDBACK_TYPE_DAMAGE
+})
+
+// 可反馈数量为0的短缺/破损商品：禁止继续提交并禁用数量输入，避免输入组件最小值大于最大值
+const zeroAvailableSelected = computed<boolean>(() => {
+  return isShortageOrDamage.value && !!selectedSku.value && quantityMax.value <= 0
+})
+
+const quantityInputDisabled = computed<boolean>(() => {
+  if (!form.skuId || !summaryReady.value) return true
+  if (isShortageOrDamage.value && quantityMax.value <= 0) return true
+  return false
+})
+
+function isSkuDisabled(item: FeedbackSkuSummaryVo) {
+  if (!isShortageOrDamage.value) return false
+  return Number(item.availableQuantity || 0) <= 0
+}
 
 function resolveImageUrl(url?: string) {
   if (!url) return ''
@@ -527,6 +560,11 @@ function resetQuery() {
 // ==================== 新增反馈 ====================
 
 function resetForm() {
+  // 使进行中的批次汇总请求失效
+  summarySeq++
+  activeSummarySeq = summarySeq
+  summaryLoading.value = false
+  summaryReady.value = false
   form.batchId = undefined
   form.feedbackType = undefined
   form.skuId = undefined
@@ -546,31 +584,55 @@ function openAddDialog(batchId?: string) {
 }
 
 function loadSummary(batchId: string) {
+  const seq = ++summarySeq
+  activeSummarySeq = seq
   summary.value = {}
-  if (!batchId) return
+  summaryReady.value = false
+  if (!batchId) {
+    summaryLoading.value = false
+    return
+  }
   summaryLoading.value = true
   getFeedbackBatchSummary(batchId).then(response => {
-    if (String(form.batchId) !== String(batchId)) return
+    // 仅当前有效请求且批次仍一致时更新汇总，防止旧响应覆盖当前批次
+    if (seq !== summarySeq || String(form.batchId) !== String(batchId)) return
     summary.value = response.data || {}
+    summaryReady.value = true
     // 商品列表变化后，已选商品不再属于该批次则清空
     if (form.skuId && !(summary.value.skuList || []).some(item => String(item.skuId) === String(form.skuId))) {
       form.skuId = undefined
       form.quantity = undefined
     }
+    if (zeroAvailableSelected.value) {
+      form.quantity = undefined
+    }
   }).catch((e: any) => {
-    if (String(form.batchId) !== String(batchId)) return
+    if (seq !== summarySeq || String(form.batchId) !== String(batchId)) return
     summary.value = {}
+    summaryReady.value = false
     form.skuId = undefined
     form.quantity = undefined
     proxy.$modal.msgWarning((e && (e.msg || e.message)) || '批次商品汇总加载失败，请重新选择配送批次')
   }).finally(() => {
-    summaryLoading.value = false
+    // 只有当前有效请求才能结束加载状态
+    if (seq === activeSummarySeq) {
+      summaryLoading.value = false
+    }
   })
 }
 
 function handleBatchChange(batchId: string) {
   form.skuId = undefined
   form.quantity = undefined
+  if (!batchId) {
+    // 清空批次：立即失效旧汇总请求与数据
+    summarySeq++
+    activeSummarySeq = summarySeq
+    summaryLoading.value = false
+    summaryReady.value = false
+    summary.value = {}
+    return
+  }
   loadSummary(batchId)
 }
 
@@ -581,18 +643,29 @@ function handleFeedbackTypeChange() {
     if (!form.skuId) {
       form.quantity = undefined
     }
+  } else if (zeroAvailableSelected.value) {
+    // 短缺/破损且可反馈数量为0：清空数量并禁止提交
+    form.quantity = undefined
+    proxy.$modal.msgWarning('该商品可反馈数量为0，不能继续提交商品短缺或破损反馈')
   }
-  if (form.quantity !== undefined && form.quantity > quantityMax.value) {
+  if (form.quantity !== undefined && (quantityMax.value <= 0 || form.quantity > quantityMax.value)) {
     form.quantity = quantityMax.value > 0 ? quantityMax.value : undefined
   }
 }
 
 function handleSkuChange() {
   form.quantity = undefined
+  if (zeroAvailableSelected.value) {
+    proxy.$modal.msgWarning('该商品可反馈数量为0，不能继续提交商品短缺或破损反馈')
+  }
 }
 
 function submitForm() {
   if (submitting.value || summaryLoading.value) return
+  if (!summaryReady.value || !form.batchId || String(summary.value.batchId || '') !== String(form.batchId)) {
+    proxy.$modal.msgWarning('批次商品汇总未成功加载，请重新选择配送批次后再提交')
+    return
+  }
   addFormRef.value?.validate((valid: boolean) => {
     if (!valid) return
     if (submitting.value) return
@@ -605,6 +678,10 @@ function submitForm() {
     if (type === FEEDBACK_TYPE_SHORTAGE || type === FEEDBACK_TYPE_DAMAGE) {
       if (!form.skuId) {
         proxy.$modal.msgWarning('商品短缺或破损必须选择涉及商品')
+        return
+      }
+      if (zeroAvailableSelected.value || quantityMax.value <= 0) {
+        proxy.$modal.msgWarning('该商品可反馈数量为0，不能继续提交商品短缺或破损反馈')
         return
       }
       if (!form.quantity || form.quantity <= 0) {
@@ -644,6 +721,12 @@ function submitForm() {
   })
 }
 
+// 提交期间禁止通过关闭按钮/遮罩/ESC 关闭弹窗
+function handleBeforeClose(done: () => void) {
+  if (submitting.value) return
+  done()
+}
+
 function handleDialogClosed() {
   if (submitting.value) return
   resetForm()
@@ -669,16 +752,44 @@ function openDetail(row: LeaderFeedbackListVo) {
 }
 
 // 从配送收货页“异常反馈”入口进入：自动带入配送批次并打开新增弹窗
-function initFromRoute() {
-  const batchId = route.query && route.query.batchId ? String(route.query.batchId) : ''
-  if (batchId) {
-    openAddDialog(batchId)
-  }
+// 兼容 KeepAlive 页面缓存：监听路由参数变化并在页面激活时处理，处理后立即清理路由参数
+let consumingRoute = false
+
+function consumeRouteBatchId() {
+  const raw = route.query && route.query.batchId ? String(route.query.batchId) : ''
+  if (!raw || consumingRoute) return
+  consumingRoute = true
+  // 立即清理路由参数，避免再次进入页面或刷新时错误打开旧批次
+  const nextQuery: Record<string, any> = { ...route.query }
+  delete nextQuery.batchId
+  router.replace({ path: route.path, query: nextQuery }).catch(() => {
+    // 忽略路由替换异常
+  }).finally(() => {
+    consumingRoute = false
+  })
+  if (submitting.value) return
+  openAddDialog(raw)
 }
+
+watch(() => route.query.batchId, (val: any) => {
+  if (val) consumeRouteBatchId()
+}, { immediate: true })
+
+onActivated(() => {
+  // 页面从缓存激活时若仍携带批次参数则处理（正常已被 replace 清理，幂等兜底）
+  consumeRouteBatchId()
+})
+
+onDeactivated(() => {
+  // 离开页面时关闭并重置未提交的表单，避免缓存页面残留旧弹窗/旧批次内容
+  if (!submitting.value) {
+    addOpen.value = false
+    resetForm()
+  }
+})
 
 loadOptions()
 getList()
-initFromRoute()
 </script>
 
 <style lang="scss">
@@ -719,6 +830,13 @@ initFromRoute()
 
 .dd-feedback-dialog .feedback-form-body {
   margin-top: 16px;
+}
+
+.dd-feedback-dialog .zero-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-color-danger);
+  line-height: 1.5;
 }
 
 .dd-feedback-dialog .inline-field {
