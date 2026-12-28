@@ -1088,7 +1088,7 @@ VALUES (${imageId++}, ${p.id}, NULL, 1, ${esc('/' + posixJoin('profile', imgs[0]
         const after = before + log.changeQty
         if (after < 0) throw new Error(`SKU ${s.id} 库存流水计算为负数: ${before} + ${log.changeQty}`)
         running = after
-        logSqlParts.push(`(${stockLogId++}, ${s.id}, ${log.orderId ?? 'NULL'}, ${log.changeType}, ${log.changeQty}, ${before}, ${after}, ${esc(log.remark)}, ${log.operatorId}, ${log.operatorType}, 1, 1, ${sqlDt(log.time)}, ${sqlDt(log.time)}, 0)`)
+        logSqlParts.push(`(${stockLogId++}, ${s.id}, ${log.orderId ?? 'NULL'}, ${log.changeType}, ${log.changeQty}, ${before}, ${after}, ${esc(log.remark)}, ${log.operatorType}, ${log.operatorId}, ${log.operatorId}, ${sqlDt(log.time)}, ${sqlDt(log.time)}, 0)`)
       }
       finalStockBySku.set(s.id, running)
       stockRows.push({ skuId: s.id, stockQuantity: running, warningQuantity: s.stock.warning })
