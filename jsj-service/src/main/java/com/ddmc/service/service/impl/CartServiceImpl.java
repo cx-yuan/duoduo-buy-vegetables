@@ -488,6 +488,10 @@ public class CartServiceImpl implements ICartService {
         if (!Objects.equals(sku.getStatus(), SKU_STATUS_ENABLED)) {
             throw new BusinessException("商品规格已停用");
         }
+        // 异常售价统一复用 MoneySupport 校验：空价格/负数/超过业务上限均不可加入购物车或修改购买数量
+        if (sku.getSalePriceCent() == null || MoneySupport.isPriceAbnormal(sku.getSalePriceCent())) {
+            throw new BusinessException("商品价格异常，暂不可购买");
+        }
         if (stock == null || stock.getStockQuantity() == null) {
             throw new BusinessException("商品库存未初始化，暂不可购买");
         }

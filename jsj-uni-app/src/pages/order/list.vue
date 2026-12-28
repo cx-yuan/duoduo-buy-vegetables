@@ -8,6 +8,16 @@
     </view>
 
     <template v-else>
+      <!-- 未确认订单请求恢复入口：保留原请求商品与金额，避免把当前购物车数据误认为原订单内容 -->
+      <view class="pending-entry" v-if="pendingRequest">
+        <view class="pending-entry-main">
+          <text class="pending-entry-title">有一笔订单提交结果未确认</text>
+          <text class="pending-entry-items">{{ pendingItemSummary }}</text>
+          <text class="pending-entry-amount">原请求金额 {{ formatPrice(pendingDisplay.totalAmountCent) }} · 共 {{ pendingDisplay.totalQuantity || 0 }} 件</text>
+        </view>
+        <view class="pending-entry-btn" @click="goPendingOrder">继续提交</view>
+      </view>
+
       <!-- 状态筛选 -->
       <scroll-view class="status-tabs" scroll-x :show-scrollbar="false">
         <view class="tabs-inner">
@@ -122,7 +132,14 @@ import { onLoad, onShow, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-
 import { useUserStore } from '@/store/modules/user'
 import { getOrderList, cancelOrder } from '@/api/order'
 import { resolveResourceUrl, formatPrice, formatTime } from '@/utils/mall'
-import { orderStatusText, orderStatusClass, isPendingPayOrder } from '@/utils/order'
+import {
+  orderStatusText,
+  orderStatusClass,
+  isPendingPayOrder,
+  loadPendingOrderRequest,
+  resolvePendingOrderDisplay,
+  resolvePendingOrderUserId
+} from '@/utils/order'
 
 const PAGE_SIZE = 10
 const tabs = [
@@ -144,8 +161,28 @@ const loading = ref(false)
 const loadingMore = ref(false)
 const loadError = ref(false)
 const cancelingId = ref('')
+const pendingRequest = ref(null)
 
 let requestSeq = 0
+
+// 原请求展示内容（商品、金额），不读取当前购物车或当前订单列表数据
+const pendingDisplay = computed(() => resolvePendingOrderDisplay(pendingRequest.value) || { items: [] })
+const pendingItemSummary = computed(() => {
+  const items = pendingDisplay.value.items || []
+  if (items.length === 0) return '原请求商品明细已暂存，可进入确认页查看并安全重试'
+  const names = items.slice(0, 2).map(item => (item.spuName || '商品') + ' ×' + (item.quantity || 0)).join('、')
+  return items.length > 2 ? names + ' 等' + items.length + '种商品' : names
+})
+
+function refreshPendingRequest() {
+  pendingRequest.value = userStore.isLoggedIn
+    ? loadPendingOrderRequest(resolvePendingOrderUserId(userStore))
+    : null
+}
+
+function goPendingOrder() {
+  uni.navigateTo({ url: '/pages/order/confirm?from=pending' })
+}
 
 const emptyText = computed(() => {
   if (activeStatus.value === 0) return '暂无待支付订单'
@@ -269,6 +306,7 @@ onLoad((options) => {
 })
 
 onShow(() => {
+  refreshPendingRequest()
   if (!userStore.isLoggedIn) {
     requestSeq++
     list.value = []
@@ -310,6 +348,59 @@ onPullDownRefresh(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+.pending-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  background-color: #fdf6ec;
+  border: 1rpx solid #f3dfc2;
+  border-radius: 14rpx;
+  padding: 18rpx 20rpx;
+  margin-bottom: 20rpx;
+}
+
+.pending-entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pending-entry-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #8a5a16;
+  line-height: 1.4;
+}
+
+.pending-entry-items {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #9a6a24;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-entry-amount {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #9a6a24;
+  line-height: 1.5;
+}
+
+.pending-entry-btn {
+  flex-shrink: 0;
+  padding: 12rpx 26rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #22a05a;
+  border-radius: 30rpx;
 }
 
 .login-card-title,

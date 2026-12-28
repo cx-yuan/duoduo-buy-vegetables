@@ -47,9 +47,9 @@
           <text class="info-label">预计提货日期</text>
           <text class="info-value strong">{{ detail.pickupDate || '—' }}</text>
         </view>
-        <view class="info-row" v-if="detail.pickupCode">
+        <view class="info-row" v-if="canShowPickupCode(detail) && detail.pickupCode">
           <text class="info-label">提货码</text>
-          <text class="info-value">{{ detail.pickupCode }}</text>
+          <text class="info-value pickup-code">{{ detail.pickupCode }}</text>
         </view>
       </view>
 
@@ -168,7 +168,7 @@ import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getOrderDetail, cancelOrder } from '@/api/order'
 import { resolveResourceUrl, formatPrice, formatTime } from '@/utils/mall'
-import { orderStatusText, payStatusText } from '@/utils/order'
+import { orderStatusText, payStatusText, canShowPickupCode } from '@/utils/order'
 
 const orderId = ref('')
 const detail = ref(null)
@@ -402,6 +402,13 @@ onShow(() => {
 .info-value.amount {
   color: #e4562d;
   font-weight: 600;
+}
+
+.info-value.pickup-code {
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  color: #22a05a;
 }
 
 .goods-item {

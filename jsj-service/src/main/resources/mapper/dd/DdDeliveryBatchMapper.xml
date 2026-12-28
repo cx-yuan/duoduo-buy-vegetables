@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ddmc.service.mapper.DdDeliveryBatchMapper">
+
+    <!-- 加行锁读取配送批次（发货/收货互斥） -->
+    <select id="lockBatchById" resultType="com.ddmc.service.model.DdDeliveryBatch">
+        SELECT *
+        FROM dd_delivery_batch
+        WHERE id = #{id}
+          AND is_delete = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 待配送订单汇总分组：已支付且待配送、尚未分配批次的订单，按自提点+提货日期分组 -->
+    <select id="selectPendingGroups" resultType="com.ddmc.service.dto.delivery.DeliveryPendingGroupVo">
+        SELECT o.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS pickup_point_address,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               COUNT(1) AS order_count,
+               COALESCE(SUM(o.total_quantity), 0) AS total_quantity
+        FROM dd_order o
+        JOIN dd_pickup_point p ON p.id = o.pickup_point_id AND p.is_delete = 0
+        LEFT JOIN dd_delivery_batch_order bo ON bo.order_id = o.id
+        WHERE o.is_delete = 0
+          AND o.order_status = 1
+          AND o.pay_status = 1
+          AND bo.id IS NULL
+          <if test="query.pickupPointId != null">
+              AND o.pickup_point_id = #{query.pickupPointId}
+          </if>
+          <if test="query.pickupDate != null and query.pickupDate != ''">
+              AND o.pickup_date = #{query.pickupDate}
+          </if>
+        GROUP BY o.pickup_point_id, p.point_name, p.province, p.city, p.district, p.address, o.pickup_date
+        ORDER BY o.pickup_date ASC, o.pickup_point_id ASC
+    </select>
+
+    <!-- 按当前页分组批量汇总商品配送明细（按SKU聚合订单明细快照，不使用商品当前库存/售价） -->
+    <select id="selectPendingSkuSummaryForGroups" resultType="com.ddmc.service.dto.delivery.DeliverySkuSummaryVo">
+        SELECT o.pickup_point_id AS group_pickup_point_id,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS group_pickup_date,
+               oi.sku_id,
+               oi.spu_id,
+               MAX(oi.spu_name) AS spu_name,
+               MAX(oi.sku_name) AS sku_name,
+               MAX(oi.spec_text) AS spec_text,
+               MAX(oi.unit_name) AS unit_name,
+               MAX(oi.image_url) AS image_url,
+               SUM(oi.quantity) AS quantity
+        FROM dd_order o
+        JOIN dd_order_item oi ON oi.order_id = o.id AND oi.is_delete = 0
+        LEFT JOIN dd_delivery_batch_order bo ON bo.order_id = o.id
+        WHERE o.is_delete = 0
+          AND o.order_status = 1
+          AND o.pay_status = 1
+          AND bo.id IS NULL
+          AND (
+          <foreach collection="groups" item="g" separator=" OR ">
+              (o.pickup_point_id = #{g.pickupPointId} AND o.pickup_date = #{g.pickupDate})
+          </foreach>
+          )
+        GROUP BY o.pickup_point_id, o.pickup_date, oi.sku_id, oi.spu_id
+        ORDER BY o.pickup_point_id ASC, o.pickup_date ASC, oi.spu_id ASC, oi.sku_id ASC
+    </select>
+
+    <!-- 单个待配送分组的商品配送明细（按SKU聚合订单明细快照） -->
+    <select id="selectPendingSkuSummaryForGroup" resultType="com.ddmc.service.dto.delivery.DeliverySkuSummaryVo">
+        SELECT o.pickup_point_id AS group_pickup_point_id,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS group_pickup_date,
+               oi.sku_id,
+               oi.spu_id,
+               MAX(oi.spu_name) AS spu_name,
+               MAX(oi.sku_name) AS sku_name,
+               MAX(oi.spec_text) AS spec_text,
+               MAX(oi.unit_name) AS unit_name,
+               MAX(oi.image_url) AS image_url,
+               SUM(oi.quantity) AS quantity
+        FROM dd_order o
+        JOIN dd_order_item oi ON oi.order_id = o.id AND oi.is_delete = 0
+        LEFT JOIN dd_delivery_batch_order bo ON bo.order_id = o.id
+        WHERE o.is_delete = 0
+          AND o.order_status = 1
+          AND o.pay_status = 1
+          AND bo.id IS NULL
+          AND o.pickup_point_id = #{pickupPointId}
+          AND o.pickup_date = #{pickupDate}
+        GROUP BY o.pickup_point_id, o.pickup_date, oi.sku_id, oi.spu_id
+        ORDER BY oi.spu_id ASC, oi.sku_id ASC
+    </select>
+
+    <!-- 待配送分组下的具体订单 -->
+    <select id="selectPendingGroupOrders" resultType="com.ddmc.service.dto.delivery.DeliveryPendingOrderVo">
+        SELECT o.id AS order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               o.total_quantity,
+               o.paid_amount_cent,
+               o.order_status,
+               o.pay_status,
+               o.pay_time,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               o.create_time
+        FROM dd_order o
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        LEFT JOIN dd_delivery_batch_order bo ON bo.order_id = o.id
+        WHERE o.is_delete = 0
+          AND o.order_status = 1
+          AND o.pay_status = 1
+          AND bo.id IS NULL
+          AND o.pickup_point_id = #{pickupPointId}
+          AND o.pickup_date = #{pickupDate}
+        ORDER BY o.create_time ASC, o.id ASC
+    </select>
+
+    <!-- 管理员配送批次列表（编号/自提点/提货日期/状态筛选） -->
+    <select id="selectBatchList" resultType="com.ddmc.service.dto.delivery.DeliveryBatchListVo">
+        SELECT b.id AS batch_id,
+               b.batch_no,
+               b.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status,
+               COUNT(bo.id) AS order_count,
+               COALESCE(SUM(o.total_quantity), 0) AS total_quantity,
+               b.create_time,
+               b.dispatch_time,
+               b.receive_time
+        FROM dd_delivery_batch b
+        LEFT JOIN dd_pickup_point p ON p.id = b.pickup_point_id AND p.is_delete = 0
+        LEFT JOIN dd_delivery_batch_order bo ON bo.batch_id = b.id AND bo.is_delete = 0
+        LEFT JOIN dd_order o ON o.id = bo.order_id AND o.is_delete = 0
+        <where>
+            b.is_delete = 0
+            <if test="query.batchNo != null and query.batchNo != ''">
+                AND b.batch_no LIKE CONCAT('%', #{query.batchNo}, '%')
+            </if>
+            <if test="query.pickupPointId != null">
+                AND b.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.pickupDate != null and query.pickupDate != ''">
+                AND b.pickup_date = #{query.pickupDate}
+            </if>
+            <if test="query.status != null">
+                AND b.status = #{query.status}
+            </if>
+        </where>
+        GROUP BY b.id, b.batch_no, b.pickup_point_id, p.point_name, b.pickup_date, b.status,
+                 b.create_time, b.dispatch_time, b.receive_time
+        ORDER BY b.create_time DESC, b.id DESC
+    </select>
+
+    <!-- 团长端配送批次列表（仅本人所属自提点） -->
+    <select id="selectLeaderBatchList" resultType="com.ddmc.service.dto.delivery.DeliveryBatchListVo">
+        SELECT b.id AS batch_id,
+               b.batch_no,
+               b.pickup_point_id,
+               p.point_name AS pickup_point_name,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status,
+               COUNT(bo.id) AS order_count,
+               COALESCE(SUM(o.total_quantity), 0) AS total_quantity,
+               b.create_time,
+               b.dispatch_time,
+               b.receive_time
+        FROM dd_delivery_batch b
+        JOIN dd_pickup_point p ON p.id = b.pickup_point_id AND p.is_delete = 0 AND p.leader_id = #{leaderId}
+        LEFT JOIN dd_delivery_batch_order bo ON bo.batch_id = b.id AND bo.is_delete = 0
+        LEFT JOIN dd_order o ON o.id = bo.order_id AND o.is_delete = 0
+        <where>
+            b.is_delete = 0
+            <if test="query.pickupPointId != null">
+                AND b.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.pickupDate != null and query.pickupDate != ''">
+                AND b.pickup_date = #{query.pickupDate}
+            </if>
+            <if test="query.status != null">
+                AND b.status = #{query.status}
+            </if>
+        </where>
+        GROUP BY b.id, b.batch_no, b.pickup_point_id, p.point_name, b.pickup_date, b.status,
+                 b.create_time, b.dispatch_time, b.receive_time
+        ORDER BY CASE b.status WHEN 1 THEN 0 WHEN 0 THEN 1 ELSE 2 END, b.pickup_date DESC, b.id DESC
+    </select>
+
+    <!-- 配送批次详情（批次 + 自提点及负责人信息） -->
+    <select id="selectBatchDetail" resultType="com.ddmc.service.dto.delivery.DeliveryBatchDetailVo">
+        SELECT b.id AS batch_id,
+               b.batch_no,
+               b.pickup_point_id,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status,
+               b.remark,
+               b.create_time,
+               b.dispatch_time,
+               b.receive_time,
+               b.receive_leader_id,
+               rl.leader_name AS receive_leader_name,
+               p.point_name AS pickup_point_name,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS pickup_point_address,
+               p.contact_name AS pickup_point_contact_name,
+               p.contact_phone AS pickup_point_contact_phone,
+               p.business_hours AS pickup_point_business_hours,
+               p.status AS pickup_point_status,
+               l.id AS leader_id,
+               l.leader_name,
+               l.phone AS leader_phone,
+               u.user_name AS leader_user_name
+        FROM dd_delivery_batch b
+        LEFT JOIN dd_pickup_point p ON p.id = b.pickup_point_id AND p.is_delete = 0
+        LEFT JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        LEFT JOIN dd_leader rl ON rl.id = b.receive_leader_id AND rl.is_delete = 0
+        WHERE b.id = #{batchId}
+          AND b.is_delete = 0
+    </select>
+
+    <!-- 团长端配送批次详情（校验批次所属自提点负责人为当前团长） -->
+    <select id="selectLeaderBatchDetail" resultType="com.ddmc.service.dto.delivery.DeliveryBatchDetailVo">
+        SELECT b.id AS batch_id,
+               b.batch_no,
+               b.pickup_point_id,
+               DATE_FORMAT(b.pickup_date, '%Y-%m-%d') AS pickup_date,
+               b.status,
+               b.remark,
+               b.create_time,
+               b.dispatch_time,
+               b.receive_time,
+               b.receive_leader_id,
+               rl.leader_name AS receive_leader_name,
+               p.point_name AS pickup_point_name,
+               CONCAT(IFNULL(p.province, ''), IFNULL(p.city, ''), IFNULL(p.district, ''), IFNULL(p.address, '')) AS pickup_point_address,
+               p.contact_name AS pickup_point_contact_name,
+               p.contact_phone AS pickup_point_contact_phone,
+               p.business_hours AS pickup_point_business_hours,
+               p.status AS pickup_point_status,
+               l.id AS leader_id,
+               l.leader_name,
+               l.phone AS leader_phone,
+               u.user_name AS leader_user_name
+        FROM dd_delivery_batch b
+        JOIN dd_pickup_point p ON p.id = b.pickup_point_id AND p.is_delete = 0 AND p.leader_id = #{leaderId}
+        LEFT JOIN dd_leader l ON l.id = p.leader_id AND l.is_delete = 0
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        LEFT JOIN dd_leader rl ON rl.id = b.receive_leader_id AND rl.is_delete = 0
+        WHERE b.id = #{batchId}
+          AND b.is_delete = 0
+    </select>
+
+    <!-- 批次商品汇总清单（按SKU聚合订单明细快照） -->
+    <select id="selectBatchSkuSummary" resultType="com.ddmc.service.dto.delivery.DeliverySkuSummaryVo">
+        SELECT oi.sku_id,
+               oi.spu_id,
+               MAX(oi.spu_name) AS spu_name,
+               MAX(oi.sku_name) AS sku_name,
+               MAX(oi.spec_text) AS spec_text,
+               MAX(oi.unit_name) AS unit_name,
+               MAX(oi.image_url) AS image_url,
+               SUM(oi.quantity) AS quantity
+        FROM dd_delivery_batch_order bo
+        JOIN dd_order o ON o.id = bo.order_id AND o.is_delete = 0
+        JOIN dd_order_item oi ON oi.order_id = o.id AND oi.is_delete = 0
+        WHERE bo.batch_id = #{batchId}
+          AND bo.is_delete = 0
+        GROUP BY oi.sku_id, oi.spu_id
+        ORDER BY oi.spu_id ASC, oi.sku_id ASC
+    </select>
+
+    <!-- 批次关联订单清单 -->
+    <select id="selectBatchOrders" resultType="com.ddmc.service.dto.delivery.DeliveryBatchOrderVo">
+        SELECT o.id AS order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               o.total_quantity,
+               o.paid_amount_cent,
+               o.order_status,
+               o.pay_status,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               o.create_time,
+               o.pay_time,
+               o.delivery_time,
+               o.receive_time
+        FROM dd_delivery_batch_order bo
+        JOIN dd_order o ON o.id = bo.order_id AND o.is_delete = 0
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        WHERE bo.batch_id = #{batchId}
+          AND bo.is_delete = 0
+        ORDER BY o.id ASC
+    </select>
+
+</mapper>

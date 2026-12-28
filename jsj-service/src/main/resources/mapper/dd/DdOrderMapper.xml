@@ -72,4 +72,88 @@
         ORDER BY o.create_time DESC, o.id DESC
     </select>
 
+    <!-- 按订单ID升序批量加行锁读取订单（配送批次创建/发货/收货统一锁顺序） -->
+    <select id="lockByIds" resultType="com.ddmc.service.model.DdOrder">
+        SELECT *
+        FROM dd_order
+        WHERE id IN
+        <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">
+            #{orderId}
+        </foreach>
+          AND is_delete = 0
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 统计提货码占用数量（包含已逻辑删除记录，与 uk_order_pickup_code 唯一索引语义一致） -->
+    <select id="countByPickupCode" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        FROM dd_order
+        WHERE pickup_code = #{pickupCode}
+          AND (#{excludeOrderId,jdbcType=BIGINT} IS NULL OR id &lt;&gt; #{excludeOrderId,jdbcType=BIGINT})
+    </select>
+
+    <!-- 为尚未生成提货码的订单分配提货码（不改动订单状态；已存在提货码时不覆盖） -->
+    <update id="assignPickupCode">
+        UPDATE dd_order
+        SET pickup_code = #{pickupCode},
+            update_by = #{operatorId},
+            update_time = #{updateTime}
+        WHERE id = #{orderId}
+          AND is_delete = 0
+          AND (pickup_code IS NULL OR pickup_code = '')
+    </update>
+
+    <!-- 团长端自提订单列表（仅所属自提点的待自提/已完成订单，默认待自提优先） -->
+    <select id="selectLeaderOrderList" resultType="com.ddmc.service.dto.delivery.LeaderOrderListVo">
+        SELECT o.id AS order_id,
+               o.order_no,
+               u.nickname AS consumer_nickname,
+               o.pickup_point_id,
+               o.pickup_point_name,
+               o.total_quantity,
+               o.paid_amount_cent,
+               DATE_FORMAT(o.pickup_date, '%Y-%m-%d') AS pickup_date,
+               o.order_status,
+               o.delivery_time,
+               o.receive_time,
+               o.create_time
+        FROM dd_order o
+        JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        LEFT JOIN `user` u ON u.id = o.user_id AND u.is_delete = 0
+        <where>
+            o.is_delete = 0
+            AND o.order_status IN (3, 4)
+            <if test="query.orderNo != null and query.orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{query.orderNo}, '%')
+            </if>
+            <if test="query.pickupPointId != null">
+                AND o.pickup_point_id = #{query.pickupPointId}
+            </if>
+            <if test="query.pickupDate != null and query.pickupDate != ''">
+                AND o.pickup_date = #{query.pickupDate}
+            </if>
+            <if test="query.orderStatus != null">
+                AND o.order_status = #{query.orderStatus}
+            </if>
+        </where>
+        ORDER BY CASE WHEN o.order_status = 3 THEN 0 ELSE 1 END ASC,
+                 o.receive_time DESC, o.create_time DESC, o.id DESC
+    </select>
+
+    <!-- 团长端订单详情查询（校验订单所属自提点负责人为当前团长，且订单为待自提/已完成） -->
+    <select id="selectLeaderOrder" resultType="com.ddmc.service.model.DdOrder">
+        SELECT o.*
+        FROM dd_order o
+        JOIN dd_pickup_point p ON p.id = o.pickup_point_id
+                              AND p.is_delete = 0
+                              AND p.leader_id = #{leaderId}
+        WHERE o.id = #{orderId}
+          AND o.is_delete = 0
+          AND o.order_status IN (3, 4)
+        LIMIT 1
+    </select>
+
 </mapper>

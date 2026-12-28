@@ -1208,7 +1208,8 @@ public class OrderServiceImpl implements IOrderService {
         vo.setPickupContactPhone(order.getPickupContactPhone());
         String pickupDateText = formatPickupDate(order.getPickupDate());
         vo.setPickupDate(pickupDateText);
-        vo.setPickupCode(order.getPickupCode());
+        // 仅待自提/已完成订单展示有效提货码；待支付、待配送、配送中、已取消/已退款不返回提货码
+        vo.setPickupCode(OrderConstants.canShowPickupCode(order.getOrderStatus()) ? order.getPickupCode() : null);
         vo.setRemark(order.getRemark());
         vo.setCancelReason(order.getCancelReason());
         vo.setPayTime(order.getPayTime());

@@ -33,6 +33,16 @@ public final class OrderConstants {
     /** 支付状态：已退款 */
     public static final int PAY_STATUS_REFUNDED = 2;
 
+    /** 配送批次状态：待配送 */
+    public static final int BATCH_STATUS_PENDING = 0;
+    /** 配送批次状态：配送中 */
+    public static final int BATCH_STATUS_DELIVERING = 1;
+    /** 配送批次状态：已收货 */
+    public static final int BATCH_STATUS_RECEIVED = 2;
+
+    /** 提货码长度（安全随机字母数字） */
+    public static final int PICKUP_CODE_LENGTH = 8;
+
     /** 库存变动类型：下单扣减 */
     public static final int STOCK_CHANGE_ORDER_DEDUCT = 4;
     /** 库存变动类型：取消返还 */
@@ -120,5 +130,36 @@ public final class OrderConstants {
      */
     public static boolean isPayExpired(Integer orderStatus, Integer payStatus, String pickupDate, String today) {
         return isPendingPay(orderStatus, payStatus) && !canPay(orderStatus, payStatus, pickupDate, today);
+    }
+
+    /**
+     * 是否可加入配送批次：已支付、待配送且未退款
+     */
+    public static boolean canJoinDeliveryBatch(Integer orderStatus, Integer payStatus) {
+        return orderStatus != null && orderStatus == ORDER_STATUS_PENDING_DELIVERY
+                && payStatus != null && payStatus == PAY_STATUS_PAID;
+    }
+
+    /**
+     * 是否可确认发货：订单处于待配送且已支付（未退款）
+     */
+    public static boolean canDispatchOrder(Integer orderStatus, Integer payStatus) {
+        return canJoinDeliveryBatch(orderStatus, payStatus);
+    }
+
+    /**
+     * 是否可确认收货：订单处于配送中且已支付（未退款）
+     */
+    public static boolean canReceiveOrder(Integer orderStatus, Integer payStatus) {
+        return orderStatus != null && orderStatus == ORDER_STATUS_DELIVERING
+                && payStatus != null && payStatus == PAY_STATUS_PAID;
+    }
+
+    /**
+     * 消费者是否可查看有效提货码：仅待自提/已完成订单展示提货码
+     */
+    public static boolean canShowPickupCode(Integer orderStatus) {
+        return orderStatus != null
+                && (orderStatus == ORDER_STATUS_PENDING_PICKUP || orderStatus == ORDER_STATUS_COMPLETED);
     }
 }
