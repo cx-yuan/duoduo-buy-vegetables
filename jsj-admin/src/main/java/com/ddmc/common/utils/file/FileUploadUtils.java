@@ -61,7 +61,7 @@ public class FileUploadUtils
     {
         try
         {
-            return upload(getDefaultBaseDir(), file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
+            return uploadDocument(getDefaultBaseDir(), file);
         }
         catch (Exception e)
         {
@@ -70,7 +70,7 @@ public class FileUploadUtils
     }
 
     /**
-     * 根据文件路径上传
+     * 根据文件路径上传通用文件（非公开文档目录使用）
      *
      * @param baseDir 相对应用的基目录
      * @param file 上传的文件
@@ -81,12 +81,26 @@ public class FileUploadUtils
     {
         try
         {
-            return upload(baseDir, file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
+            return uploadDocument(baseDir, file);
         }
         catch (Exception e)
         {
             throw new IOException(e.getMessage(), e);
         }
+    }
+
+    /**
+     * 通用文档上传（不包含图片类型，图片必须走 uploadImage 校验真实内容）
+     *
+     * @param baseDir 非公开文档存储基目录
+     * @param file 上传的文件
+     * @return 返回上传成功的相对路径（/profile/document/...）
+     */
+    public static final String uploadDocument(String baseDir, MultipartFile file)
+            throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
+            InvalidExtensionException
+    {
+        return upload(baseDir, file, MimeTypeUtils.GENERAL_FILE_EXTENSION, false);
     }
 
     /**
@@ -130,6 +144,8 @@ public class FileUploadUtils
         {
             throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
         }
+        // 通用上传禁止包含图片扩展名，防止绕过 uploadImage 的真实图片内容校验
+        assertNoImageExtension(allowedExtension);
 
         assertAllowed(file, allowedExtension);
 
@@ -138,6 +154,24 @@ public class FileUploadUtils
         String absPath = getAbsoluteFile(baseDir, fileName).getAbsolutePath();
         file.transferTo(Paths.get(absPath));
         return getPathFileName(baseDir, fileName);
+    }
+
+    /**
+     * 通用文件上传不允许包含公开图片扩展名，图片必须通过 uploadImage 上传并校验真实内容
+     */
+    private static void assertNoImageExtension(String[] allowedExtension) throws IOException
+    {
+        if (allowedExtension == null)
+        {
+            return;
+        }
+        for (String extension : allowedExtension)
+        {
+            if (isAllowedExtension(extension, MimeTypeUtils.IMAGE_EXTENSION))
+            {
+                throw new IOException("通用文件上传不支持图片类型，请使用图片上传接口");
+            }
+        }
     }
 
     /**

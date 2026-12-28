@@ -66,6 +66,8 @@ public class CartServiceImpl implements ICartService {
     private static final int MAX_QUANTITY = 999;
     /** 批量删除上限 */
     private static final int MAX_BATCH_DELETE = 100;
+    /** 库存不足失效原因前缀（该状态商品仍可售，可通过调低数量恢复） */
+    private static final String INVALID_REASON_STOCK_SHORT_PREFIX = "库存不足（仅剩";
 
     @Resource
     private UserMapper userMapper;
@@ -123,6 +125,8 @@ public class CartServiceImpl implements ICartService {
         DdCartItem existing = cartItemMapper.selectByUserAndSkuForUpdate(userId, skuId);
         Date now = new Date();
         if (existing == null) {
+            // 新增记录：最终数量即本次添加数量，统一校验上限与真实库存
+            validateFinalQuantity(stock, addQuantity);
             DdCartItem entity = new DdCartItem();
             entity.setUserId(userId);
             entity.setSkuId(skuId);
@@ -145,10 +149,7 @@ public class CartServiceImpl implements ICartService {
                 if (concurrent == null) {
                     throw new BusinessException("加入购物车失败，请重试");
                 }
-                int targetQuantity = isDeleted(concurrent)
-                        ? addQuantity
-                        : safeQuantity(concurrent.getQuantity()) + addQuantity;
-                requireStockSufficient(stock, targetQuantity);
+                int targetQuantity = resolveFinalQuantity(concurrent, addQuantity, stock);
                 int rows = cartItemMapper.restoreOrUpdateCartItem(userId, skuId, targetQuantity, userId, now);
                 if (rows <= 0) {
                     throw new BusinessException("加入购物车失败，请重试");
@@ -156,10 +157,8 @@ public class CartServiceImpl implements ICartService {
             }
         } else {
             // 已逻辑删除记录：恢复原记录并按本次添加数量重新初始化；未删除记录：合并数量
-            int targetQuantity = isDeleted(existing)
-                    ? addQuantity
-                    : safeQuantity(existing.getQuantity()) + addQuantity;
-            requireStockSufficient(stock, targetQuantity);
+            // 无论合并还是恢复，最终数量均统一校验上限与真实库存
+            int targetQuantity = resolveFinalQuantity(existing, addQuantity, stock);
             int rows = cartItemMapper.restoreOrUpdateCartItem(userId, skuId, targetQuantity, userId, now);
             if (rows <= 0) {
                 throw new BusinessException("加入购物车失败，请重试");
@@ -398,12 +397,16 @@ public class CartServiceImpl implements ICartService {
 
             String invalidReason = resolveInvalidReason(sku, spu, stock, itemQuantity, validCategories);
             boolean valid = invalidReason == null;
+            boolean stockInsufficient = invalidReason != null
+                    && invalidReason.startsWith(INVALID_REASON_STOCK_SHORT_PREFIX);
             itemVo.setValid(valid);
+            itemVo.setStockInsufficient(stockInsufficient);
             itemVo.setInvalidReason(invalidReason);
 
             Long price = itemVo.getSalePriceCent();
-            long subtotal = price == null ? 0L : price * itemQuantity;
-            itemVo.setSubtotalCent(price == null ? null : subtotal);
+            Long subtotal = price == null ? null : safeMultiply(price, itemQuantity);
+            itemVo.setSubtotalCent(subtotal);
+            long subtotalValue = subtotal == null ? 0L : subtotal;
 
             totalQuantity += itemQuantity;
             if (!checked) {
@@ -411,13 +414,13 @@ public class CartServiceImpl implements ICartService {
             }
             if (valid && checked) {
                 validCheckedQuantity += itemQuantity;
-                validCheckedAmount += subtotal;
+                validCheckedAmount = safeAdd(validCheckedAmount, subtotalValue);
                 if (item.getId() != null) {
                     checkedValidItemIds.add(item.getId());
                 }
             } else if (!valid && checked) {
                 invalidCheckedCount++;
-                invalidCheckedAmount += subtotal;
+                invalidCheckedAmount = safeAdd(invalidCheckedAmount, subtotalValue);
             }
             vo.getItems().add(itemVo);
         }
@@ -450,7 +453,7 @@ public class CartServiceImpl implements ICartService {
      * 校验商品/SKU/库存可售性（已按 SPU → SKU → 库存 加锁）
      */
     private void requirePurchasable(DdProductSpu spu, DdProductSku sku, DdProductStock stock, Long expectedSpuId,
-                                    int quantity, Map<Long, DdProductCategory> validCategories) {
+                                    long quantity, Map<Long, DdProductCategory> validCategories) {
         if (spu == null || !Objects.equals(spu.getPublishStatus(), PUBLISH_STATUS_ONLINE)) {
             throw new BusinessException("商品已下架或不存在");
         }
@@ -469,15 +472,74 @@ public class CartServiceImpl implements ICartService {
         if (stock.getStockQuantity() <= 0) {
             throw new BusinessException("商品已售罄");
         }
-        requireStockSufficient(stock, quantity);
+        validateFinalQuantity(stock, quantity);
     }
 
-    private void requireStockSufficient(DdProductStock stock, int requiredQuantity) {
+    /**
+     * 计算购物车最终数量并统一校验上限与真实库存：
+     * 逻辑删除记录恢复时按本次添加数量重新初始化，未删除记录合并数量；
+     * 使用 long 计算避免数量相加时发生整数溢出。
+     */
+    private int resolveFinalQuantity(DdCartItem existing, int addQuantity, DdProductStock stock) {
+        long targetQuantity = isDeleted(existing)
+                ? addQuantity
+                : (long) safeQuantity(existing.getQuantity()) + addQuantity;
+        validateFinalQuantity(stock, targetQuantity);
+        return (int) targetQuantity;
+    }
+
+    /**
+     * 统一校验购物车最终数量（新增、合并、恢复、更新数量共用）：不超过上限且不超过真实可售库存
+     */
+    private void validateFinalQuantity(DdProductStock stock, long targetQuantity) {
+        if (targetQuantity <= 0) {
+            throw new BusinessException("购买数量必须为正整数");
+        }
+        if (targetQuantity > MAX_QUANTITY) {
+            throw new BusinessException("购买数量不能超过" + MAX_QUANTITY);
+        }
+        requireStockSufficient(stock, targetQuantity);
+    }
+
+    private void requireStockSufficient(DdProductStock stock, long requiredQuantity) {
         if (stock == null || stock.getStockQuantity() == null) {
             throw new BusinessException("商品库存未初始化，暂不可购买");
         }
+        if (stock.getStockQuantity() <= 0) {
+            throw new BusinessException("商品已售罄");
+        }
         if (requiredQuantity > stock.getStockQuantity()) {
             throw new BusinessException("商品库存不足，当前可售库存为" + stock.getStockQuantity());
+        }
+    }
+
+    /**
+     * 金额计算（分）：单价 × 数量使用精确乘法，溢出时明确提示，避免产生错误金额
+     */
+    private long safeMultiply(Long price, int quantity) {
+        if (price == null) {
+            return 0L;
+        }
+        if (price < 0) {
+            throw new BusinessException("商品价格异常，暂不可结算");
+        }
+        try {
+            return Math.multiplyExact(price, (long) quantity);
+        } catch (ArithmeticException e) {
+            log.error("购物车金额计算溢出, price={}, quantity={}", price, quantity, e);
+            throw new BusinessException("商品金额计算异常，暂不可结算");
+        }
+    }
+
+    /**
+     * 金额合计（分）：精确加法，溢出时明确提示
+     */
+    private long safeAdd(long amount, long delta) {
+        try {
+            return Math.addExact(amount, delta);
+        } catch (ArithmeticException e) {
+            log.error("购物车金额合计溢出, amount={}, delta={}", amount, delta, e);
+            throw new BusinessException("购物车金额合计异常，暂不可结算");
         }
     }
 
@@ -508,7 +570,7 @@ public class CartServiceImpl implements ICartService {
             return "商品已售罄";
         }
         if (quantity > stock.getStockQuantity()) {
-            return "库存不足（仅剩" + stock.getStockQuantity() + "件）";
+            return INVALID_REASON_STOCK_SHORT_PREFIX + stock.getStockQuantity() + "件）";
         }
         return null;
     }

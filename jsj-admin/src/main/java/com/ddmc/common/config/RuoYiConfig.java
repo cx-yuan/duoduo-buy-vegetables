@@ -113,10 +113,18 @@ public class RuoYiConfig
     }
 
     /**
-     * 获取上传路径
+     * 获取上传路径（公开图片资源目录：仅存放经过真实内容校验的图片）
      */
     public static String getUploadPath()
     {
         return getProfile() + "/upload";
+    }
+
+    /**
+     * 获取通用文档存储路径（非公开目录，不映射静态资源，仅通过带权限控制的下载接口访问）
+     */
+    public static String getDocumentPath()
+    {
+        return getProfile() + "/document";
     }
 }

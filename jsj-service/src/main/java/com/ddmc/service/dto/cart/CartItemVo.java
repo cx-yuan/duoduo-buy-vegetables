@@ -68,6 +68,9 @@ public class CartItemVo implements Serializable {
     @ApiModelProperty(value = "是否有效可结算（商品可见、规格启用、库存已初始化且充足）")
     private Boolean valid;
 
+    @ApiModelProperty(value = "是否仅因库存不足不可结算（商品仍上架、规格启用且存在可售库存，可调低数量恢复）")
+    private Boolean stockInsufficient;
+
     @ApiModelProperty(value = "失效原因（有效时为空）")
     private String invalidReason;
 }

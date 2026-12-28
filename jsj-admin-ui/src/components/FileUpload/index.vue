@@ -29,7 +29,7 @@
     <!-- 文件列表 -->
     <transition-group ref="uploadFileList" class="upload-file-list el-upload-list el-upload-list--text" name="el-fade-in-linear" tag="ul">
       <li :key="file.uid" class="el-upload-list__item ele-upload-list__item-content" v-for="(file, index) in fileList">
-        <el-link :href="`${baseUrl}${file.url}`" underline="never" target="_blank">
+        <el-link :href="getFileUrl(file)" underline="never" target="_blank" @click.prevent="handleDownload(file)">
           <span class="el-icon-document"> {{ getFileName(file.name) }} </span>
         </el-link>
         <div class="ele-upload-list__item-content-action">
@@ -204,6 +204,46 @@ function getFileName(name: string): string {
     return name.slice(name.lastIndexOf("/") + 1)
   } else {
     return name
+  }
+}
+
+const PUBLIC_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "bmp", "webp"]
+
+function isExternalUrl(url: string): boolean {
+  return /^(https?:)?\/\//i.test(url) || url.startsWith("data:") || url.startsWith("blob:")
+}
+
+// 兼容已有公开图片路径（/profile/upload、/profile/avatar 下的安全图片类型）
+function isPublicImageUrl(url: string): boolean {
+  if (!url) return false
+  const path = url.split("?")[0].split("#")[0]
+  if (!path.startsWith("/profile/upload/") && !path.startsWith("/profile/avatar/")) return false
+  const dotIndex = path.lastIndexOf(".")
+  if (dotIndex < 0) return false
+  return PUBLIC_IMAGE_EXTENSIONS.includes(path.slice(dotIndex + 1).toLowerCase())
+}
+
+// 通用文档使用受控下载接口；已有公开图片路径保持直接访问
+function getFileUrl(file: UploadFileItem): string {
+  if (!file || !file.url) return ""
+  const url = file.url
+  if (isExternalUrl(url)) return url
+  if (isPublicImageUrl(url)) return baseUrl + url
+  return `${baseUrl}/common/download/resource?resource=${encodeURIComponent(url)}`
+}
+
+// 文档下载通过带登录凭证的请求完成（下载接口需要鉴权），兼容历史图片直接打开
+function handleDownload(file: UploadFileItem): void {
+  if (!file || !file.url) return
+  if (isExternalUrl(file.url) || isPublicImageUrl(file.url)) {
+    window.open(getFileUrl(file), "_blank")
+    return
+  }
+  const downloadPlugin = (proxy as any)?.$download
+  if (downloadPlugin && typeof downloadPlugin.resource === "function") {
+    downloadPlugin.resource(file.url)
+  } else {
+    window.open(getFileUrl(file), "_blank")
   }
 }
 

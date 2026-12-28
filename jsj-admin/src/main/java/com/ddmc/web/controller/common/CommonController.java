@@ -79,17 +79,18 @@ public class CommonController
 
     /**
      * 通用文档上传请求（单个，供通用文件上传组件使用）
-     * 注意：通用文档不会通过 /profile 公开静态资源路径对外提供访问，仅商城图片使用图片上传接口
+     * 注意：通用文档存储在非公开目录（/profile/document），不映射公开静态资源，
+     * 仅可通过带登录鉴权的下载接口访问；图片必须使用图片上传接口
      */
     @PostMapping("/upload")
     public AjaxResult uploadFile(MultipartFile file) throws Exception
     {
         try
         {
-            // 上传文件路径
-            String filePath = RuoYiConfig.getUploadPath();
+            // 通用文档上传路径（非公开目录）
+            String filePath = RuoYiConfig.getDocumentPath();
             // 上传并返回新文件名称
-            String fileName = FileUploadUtils.upload(filePath, file);
+            String fileName = FileUploadUtils.uploadDocument(filePath, file);
             String url = serverConfig.getUrl() + fileName;
             AjaxResult ajax = AjaxResult.success();
             ajax.put("url", url);
@@ -130,14 +131,15 @@ public class CommonController
 
     /**
      * 通用文档上传请求（多个，供通用文件上传组件使用）
+     * 通用文档存储在非公开目录，仅可通过带登录鉴权的下载接口访问
      */
     @PostMapping("/uploads")
     public AjaxResult uploadFiles(List<MultipartFile> files) throws Exception
     {
         try
         {
-            // 上传文件路径
-            String filePath = RuoYiConfig.getUploadPath();
+            // 通用文档上传路径（非公开目录）
+            String filePath = RuoYiConfig.getDocumentPath();
             List<String> urls = new ArrayList<String>();
             List<String> fileNames = new ArrayList<String>();
             List<String> newFileNames = new ArrayList<String>();
@@ -145,7 +147,7 @@ public class CommonController
             for (MultipartFile file : files)
             {
                 // 上传并返回新文件名称
-                String fileName = FileUploadUtils.upload(filePath, file);
+                String fileName = FileUploadUtils.uploadDocument(filePath, file);
                 String url = serverConfig.getUrl() + fileName;
                 urls.add(url);
                 fileNames.add(fileName);
@@ -201,7 +203,7 @@ public class CommonController
     }
 
     /**
-     * 本地资源通用下载
+     * 本地资源受控下载（需登录鉴权；仅允许下载 profile 根目录内且扩展名合法的资源）
      */
     @GetMapping("/download/resource")
     public void resourceDownload(String resource, HttpServletRequest request, HttpServletResponse response)

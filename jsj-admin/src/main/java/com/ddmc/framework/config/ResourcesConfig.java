@@ -49,6 +49,7 @@ public class ResourcesConfig implements WebMvcConfigurer
          * 本地文件上传路径：仅开放上传图片（/profile/upload/**）与头像（/profile/avatar/**）目录，
          * 并通过 SafeImageResourceResolver 仅对外提供安全类型的图片（jpg/jpeg/png/gif/bmp/webp），
          * 不暴露上传根目录下的其他本地文件与 html/htm/svg 等活动内容文件；同时阻止 ../ 目录穿越。
+         * 通用文档存储目录 /profile/document/** 不映射任何静态资源，仅可通过带鉴权的下载接口访问。
          */
         registry.addResourceHandler(Constants.RESOURCE_PREFIX + "/upload/**")
                 .addResourceLocations("file:" + RuoYiConfig.getProfile() + "/upload/")

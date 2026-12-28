@@ -158,8 +158,8 @@ public class FileUtils
             return false;
         }
 
-        // 检查允许下载的文件规则
-        if (ArrayUtils.contains(MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION, FileTypeUtils.getFileType(resource)))
+        // 检查允许下载的文件规则（兼容历史公开图片与通用文件）
+        if (ArrayUtils.contains(MimeTypeUtils.DOWNLOAD_ALLOWED_EXTENSION, FileTypeUtils.getFileType(resource)))
         {
             return true;
         }

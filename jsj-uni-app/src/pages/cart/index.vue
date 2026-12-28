@@ -27,13 +27,39 @@
       </view>
 
       <template v-else>
-        <!-- 失效商品汇总提示 -->
-        <view class="invalid-tip" v-if="invalidCount > 0">
-          <text class="invalid-tip-text">购物车中有 {{ invalidCount }} 件失效商品，不参与结算，可取消勾选或删除</text>
+        <!-- 失效商品 / 库存不足商品分别提示 -->
+        <view class="invalid-tip" v-if="permanentInvalidCount > 0">
+          <text class="invalid-tip-text">购物车中有 {{ permanentInvalidCount }} 件失效商品，不参与结算，可取消勾选或删除</text>
+        </view>
+        <view class="stock-short-tip" v-if="stockShortCount > 0">
+          <text class="stock-short-tip-text">购物车中有 {{ stockShortCount }} 件商品库存不足，可减少数量至可售范围内后结算</text>
+        </view>
+
+        <!-- 批量删除入口：复用批量删除接口，支持删除已选商品及失效商品 -->
+        <view class="batch-bar">
+          <text class="batch-summary">共 {{ items.length }} 件商品</text>
+          <view class="batch-actions">
+            <view
+              class="batch-btn"
+              :class="{ disabled: checkedCount === 0 || isBatchBusy }"
+              @click="deleteCheckedItems"
+            >删除已选{{ checkedCount > 0 ? '(' + checkedCount + ')' : '' }}</view>
+            <view
+              class="batch-btn danger"
+              v-if="permanentInvalidCount > 0"
+              :class="{ disabled: isBatchBusy }"
+              @click="deleteInvalidItems"
+            >删除失效商品({{ permanentInvalidCount }})</view>
+          </view>
         </view>
 
         <view class="cart-list">
-          <view class="cart-item" :class="{ invalid: !item.valid }" v-for="item in items" :key="item.cartItemId">
+          <view
+            class="cart-item"
+            :class="{ invalid: !item.valid && !item.stockInsufficient, 'stock-short': item.stockInsufficient }"
+            v-for="item in items"
+            :key="item.cartItemId"
+          >
             <!-- 勾选框：失效商品也可取消勾选 -->
             <view class="check-wrap" @click="toggleChecked(item)">
               <view class="checkbox" :class="{ checked: item.checked, disabled: isBusy(item) }">
@@ -52,7 +78,8 @@
               <view v-else class="item-cover placeholder">
                 <text class="cover-placeholder-text">暂无图片</text>
               </view>
-              <text class="invalid-badge" v-if="!item.valid">已失效</text>
+              <text class="invalid-badge stock-short" v-if="item.stockInsufficient">库存不足</text>
+              <text class="invalid-badge" v-else-if="!item.valid">已失效</text>
             </view>
 
             <view class="item-info">
@@ -66,7 +93,10 @@
               </view>
 
               <text class="item-spec">{{ specLine(item) }}</text>
-              <text class="invalid-reason" v-if="!item.valid">{{ item.invalidReason || '商品已失效，不参与结算' }}</text>
+              <text class="invalid-reason stock-short" v-if="item.stockInsufficient">
+                {{ item.invalidReason || '库存不足' }}，减少数量至可售范围后即可结算
+              </text>
+              <text class="invalid-reason" v-else-if="!item.valid">{{ item.invalidReason || '商品已失效，不参与结算' }}</text>
 
               <view class="item-bottom">
                 <view class="price-wrap">
@@ -74,8 +104,8 @@
                   <text class="item-unit" v-if="item.unitName">/{{ item.unitName }}</text>
                 </view>
 
-                <!-- 数量调整器：仅有效商品可调整 -->
-                <view class="stepper" v-if="item.valid">
+                <!-- 数量调整器：有效商品可调整；库存不足商品可直接减少至可售库存范围 -->
+                <view class="stepper" v-if="item.valid || item.stockInsufficient">
                   <view
                     class="step-btn"
                     :class="{ disabled: isBusy(item) || item.quantity <= 1 }"
@@ -115,7 +145,7 @@
             </view>
             <text class="summary-sub">有效商品共 {{ cart.validCheckedQuantity }} 件</text>
             <text class="summary-invalid" v-if="cart.invalidCheckedCount > 0">
-              另有 {{ cart.invalidCheckedCount }} 件失效商品已选，不参与结算
+              另有 {{ cart.invalidCheckedCount }} 件失效或库存不足商品已选，不参与结算
             </text>
           </view>
 
@@ -136,7 +166,7 @@
 import { ref, reactive, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
-import { getCartList, updateCartQuantity, updateCartChecked, updateCartCheckedAll, deleteCartItem } from '@/api/cart'
+import { getCartList, updateCartQuantity, updateCartChecked, updateCartCheckedAll, deleteCartItem, deleteCartItems } from '@/api/cart'
 import { resolveResourceUrl, formatPrice } from '@/utils/mall'
 import { buildCartSelectionPayload } from '@/utils/cart'
 
@@ -181,7 +211,11 @@ function normalizeCart(res) {
 }
 
 const items = computed(() => cart.value.items || [])
-const invalidCount = computed(() => items.value.filter(item => !item.valid).length)
+// 永久失效商品（下架/删除/规格停用/分类停用/售罄/库存未初始化）与仅库存不足商品区分展示
+const permanentInvalidCount = computed(() => items.value.filter(item => !item.valid && !item.stockInsufficient).length)
+const stockShortCount = computed(() => items.value.filter(item => item.stockInsufficient).length)
+const checkedCount = computed(() => items.value.filter(item => item.checked).length)
+const isBatchBusy = computed(() => busyKey.value === 'batch')
 
 const isBusy = (item) => {
   if (!item) return false
@@ -262,21 +296,32 @@ const toggleAll = async () => {
 
 const changeQuantity = async (item, delta) => {
   if (!item || busyKey.value) return
-  if (!item.valid) {
+  if (!item.valid && !item.stockInsufficient) {
     uni.showToast({ title: '商品已失效，无法修改数量', icon: 'none' })
     return
   }
   const current = Number(item.quantity || 0)
-  const target = current + delta
+  const stock = item.stockQuantity
+  const stockNum = stock !== null && stock !== undefined ? Number(stock) : null
+  let target = current + delta
   if (target < 1) return
   if (target > MAX_QUANTITY) {
-    uni.showToast({ title: '购买数量不能超过' + MAX_QUANTITY, icon: 'none' })
-    return
+    if (delta < 0 && current > MAX_QUANTITY) {
+      // 历史异常数据数量超过上限时，允许一次调整回合法上限
+      target = MAX_QUANTITY
+    } else {
+      uni.showToast({ title: '购买数量不能超过' + MAX_QUANTITY, icon: 'none' })
+      return
+    }
   }
-  const stock = item.stockQuantity
-  if (stock !== null && stock !== undefined && target > Number(stock)) {
-    uni.showToast({ title: '不能超过当前可售库存', icon: 'none' })
-    return
+  if (stockNum !== null && target > stockNum) {
+    // 库存不足商品点击减少时，直接调整到合法可售库存范围，无需删除后重新添加
+    if (delta < 0 && item.stockInsufficient && stockNum >= 1) {
+      target = Math.min(target, stockNum)
+    } else {
+      uni.showToast({ title: '不能超过当前可售库存', icon: 'none' })
+      return
+    }
   }
   const id = String(item.cartItemId)
   busyKey.value = 'qty:' + id
@@ -311,6 +356,55 @@ const handleDelete = (item) => {
       }
     }
   })
+}
+
+const batchDelete = (ids, content) => {
+  if (!ids || ids.length === 0 || busyKey.value) return
+  uni.showModal({
+    title: '删除商品',
+    content,
+    success: async (res) => {
+      if (!res.confirm || busyKey.value) return
+      busyKey.value = 'batch'
+      try {
+        // 复用批量删除接口；超过单次上限时分批调用
+        for (let i = 0; i < ids.length; i += 100) {
+          const result = await deleteCartItems(ids.slice(i, i + 100))
+          applyCartResult(result)
+        }
+        uni.showToast({ title: '已删除', icon: 'none' })
+      } catch (e) {
+        // 批量删除中途失败时重新拉取购物车，保证页面状态与服务端一致
+        try {
+          const latest = await getCartList()
+          applyCartResult(latest)
+        } catch (err) {
+          // 忽略刷新异常，请求层已提示
+        }
+      } finally {
+        busyKey.value = ''
+      }
+    }
+  })
+}
+
+const deleteCheckedItems = () => {
+  if (busyKey.value) return
+  const ids = items.value.filter(item => item.checked).map(item => item.cartItemId)
+  if (ids.length === 0) {
+    uni.showToast({ title: '请先勾选要删除的商品', icon: 'none' })
+    return
+  }
+  batchDelete(ids, '确定删除已勾选的 ' + ids.length + ' 件商品吗？')
+}
+
+const deleteInvalidItems = () => {
+  if (busyKey.value) return
+  const ids = items.value
+    .filter(item => !item.valid && !item.stockInsufficient)
+    .map(item => item.cartItemId)
+  if (ids.length === 0) return
+  batchDelete(ids, '确定删除 ' + ids.length + ' 件失效商品吗？')
 }
 
 const handleCheckout = () => {
@@ -428,17 +522,75 @@ onShow(() => {
 }
 
 .invalid-tip {
-  background-color: #fdf6ec;
-  border: 1rpx solid #f3dfc2;
+  background-color: #fdeeee;
+  border: 1rpx solid #f5d0cc;
   border-radius: 12rpx;
   padding: 16rpx 20rpx;
-  margin-bottom: 20rpx;
+  margin-bottom: 16rpx;
 }
 
 .invalid-tip-text {
   font-size: 24rpx;
+  color: #b05a52;
+  line-height: 1.5;
+}
+
+.stock-short-tip {
+  background-color: #fdf6ec;
+  border: 1rpx solid #f3dfc2;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  margin-bottom: 16rpx;
+}
+
+.stock-short-tip-text {
+  font-size: 24rpx;
   color: #b88230;
   line-height: 1.5;
+}
+
+.batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #ffffff;
+  border: 1rpx solid #e6efe8;
+  border-radius: 12rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 20rpx;
+}
+
+.batch-summary {
+  font-size: 24rpx;
+  color: #5c6b62;
+}
+
+.batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.batch-btn {
+  padding: 8rpx 20rpx;
+  font-size: 24rpx;
+  color: #2f3d34;
+  background-color: #f5f7f5;
+  border: 1rpx solid #e6efe8;
+  border-radius: 28rpx;
+  white-space: nowrap;
+}
+
+.batch-btn.danger {
+  color: #c0392b;
+  background-color: #fdeeee;
+  border-color: #f5d0cc;
+}
+
+.batch-btn.disabled {
+  color: #b8c5bc;
+  background-color: #f7faf8;
+  border-color: #eef3ef;
 }
 
 .cart-item {
@@ -454,6 +606,11 @@ onShow(() => {
 .cart-item.invalid {
   background-color: #fafbfa;
   border-color: #e8ece9;
+}
+
+.cart-item.stock-short {
+  background-color: #fffdf8;
+  border-color: #f3e6cc;
 }
 
 .check-wrap {
@@ -484,6 +641,11 @@ onShow(() => {
 .cart-item.invalid .checkbox.checked {
   border-color: #b8c5bc;
   background-color: #b8c5bc;
+}
+
+.cart-item.stock-short .checkbox.checked {
+  border-color: #c9b28a;
+  background-color: #c9b28a;
 }
 
 .checkbox.disabled {
@@ -532,6 +694,10 @@ onShow(() => {
   background-color: #b05a52;
   padding: 4rpx 12rpx;
   border-radius: 16rpx;
+}
+
+.invalid-badge.stock-short {
+  background-color: #c58a2e;
 }
 
 .item-info {
@@ -590,6 +756,10 @@ onShow(() => {
   color: #c0392b;
   line-height: 1.5;
   margin-top: 6rpx;
+}
+
+.invalid-reason.stock-short {
+  color: #b88230;
 }
 
 .item-bottom {

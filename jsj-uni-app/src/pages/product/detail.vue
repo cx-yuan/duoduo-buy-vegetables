@@ -175,6 +175,8 @@ import { resolveResourceUrl, formatPrice, formatPriceRange, storageTypeText, nor
 import { findMatchedSku, getValueState, buildSkuSelectionPayload } from '@/utils/sku'
 
 const productId = ref('')
+// 与后端购物车单SKU数量上限保持一致
+const MAX_CART_QUANTITY = 999
 const detail = ref(null)
 const loading = ref(true)
 const loadError = ref(false)
@@ -198,7 +200,10 @@ const detailContent = computed(() => normalizeRichTextImages((detail.value && de
 const matchedSku = computed(() => findMatchedSku(skus.value, specs.value, selectedValues))
 const allSpecsSelected = computed(() => specs.value.length === 0 || specs.value.every(spec => !!selectedValues[spec.id]))
 const canBuy = computed(() => !!matchedSku.value && matchedSku.value.status === 1 && matchedSku.value.available === true)
-const maxQuantity = computed(() => (canBuy.value ? Number(matchedSku.value.stockQuantity || 0) : 0))
+const maxQuantity = computed(() => {
+  if (!canBuy.value) return 0
+  return Math.min(Number(matchedSku.value.stockQuantity || 0), MAX_CART_QUANTITY)
+})
 
 const skuState = computed(() => {
   if (specs.value.length > 0 && !allSpecsSelected.value) return 'needSelect'
@@ -346,7 +351,11 @@ const changeQty = (delta) => {
   const next = quantity.value + delta
   if (next < 1) return
   if (next > maxQuantity.value) {
-    uni.showToast({ title: '不能超过当前规格库存', icon: 'none' })
+    const stock = Number(matchedSku.value.stockQuantity || 0)
+    uni.showToast({
+      title: stock > MAX_CART_QUANTITY ? '单次购买数量不能超过' + MAX_CART_QUANTITY + '件' : '不能超过当前规格库存',
+      icon: 'none'
+    })
     return
   }
   quantity.value = next

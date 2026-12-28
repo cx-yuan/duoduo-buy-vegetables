@@ -162,6 +162,55 @@ const loadMore = () => {
   loadPage(false)
 }
 
+/**
+ * 取消收藏后按当前已加载页数从第 1 页重新加载并替换列表：
+ * 避免直接删除本地项导致后续页码相对服务端偏移，造成分页遗漏或重复，
+ * 同时保持当前已浏览到的列表范围与后端数据一致。
+ */
+const reloadLoadedPages = async () => {
+  if (!userStore.isLoggedIn) return
+  const targetPage = Math.max(1, pageNum.value)
+  const seq = ++requestSeq
+  loading.value = true
+  loadError.value = false
+  try {
+    let merged = []
+    let fetchedPage = 1
+    let lastRes = null
+    for (let p = 1; p <= targetPage; p++) {
+      const res = await listFavorites({ pageNum: p, pageSize: PAGE_SIZE })
+      if (seq !== requestSeq) return
+      fetchedPage = p
+      lastRes = res
+      const rows = (res && res.list) || []
+      merged = merged.concat(rows)
+      if (!res || !res.hasMore) break
+    }
+    const existed = new Set()
+    list.value = merged.filter(item => {
+      if (!item || existed.has(item.spuId)) return false
+      existed.add(item.spuId)
+      return true
+    })
+    total.value = lastRes && lastRes.total !== undefined ? lastRes.total : list.value.length
+    pageNum.value = fetchedPage
+    hasMore.value = !!(lastRes && lastRes.hasMore)
+  } catch (e) {
+    if (seq !== requestSeq) return
+    // 重新加载失败时清空分页状态并进入失败重试，避免保留与服务端不一致的偏移数据
+    list.value = []
+    total.value = 0
+    pageNum.value = 1
+    hasMore.value = false
+    loadError.value = true
+  } finally {
+    if (seq === requestSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
+  }
+}
+
 const handleCancel = (item) => {
   if (!item || cancellingId.value) return
   const spuId = item.spuId
@@ -174,8 +223,10 @@ const handleCancel = (item) => {
       cancellingId.value = spuId
       try {
         await cancelFavorite(spuId)
+        // 先本地移除并同步总数量，再从后端重新加载已浏览页，保证分页无遗漏/重复
         list.value = list.value.filter(row => row.spuId !== spuId)
         total.value = Math.max(0, Number(total.value || 0) - 1)
+        await reloadLoadedPages()
         uni.showToast({ title: '已取消收藏', icon: 'none' })
       } catch (e) {
         // 业务提示已由 request.js 统一弹出

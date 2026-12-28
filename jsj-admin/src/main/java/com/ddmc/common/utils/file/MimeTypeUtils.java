@@ -29,8 +29,25 @@ public class MimeTypeUtils
 
     public static final String[] VIDEO_EXTENSION = { "mp4", "avi", "rmvb" };
 
-    public static final String[] DEFAULT_ALLOWED_EXTENSION = {
-            // 图片（仅安全位图类型）
+    /**
+     * 通用文件上传允许的扩展名（非公开存储目录）
+     * 不包含任何图片类型：图片必须通过图片上传接口并校验真实内容，防止绕过图片内容校验
+     */
+    public static final String[] GENERAL_FILE_EXTENSION = {
+            // word excel powerpoint
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
+            // 压缩文件
+            "rar", "zip", "gz", "bz2",
+            // 视频格式
+            "mp4", "avi", "rmvb",
+            // pdf
+            "pdf" };
+
+    /**
+     * 允许通过受控下载接口下载的资源扩展名（兼容历史公开图片与通用文件）
+     */
+    public static final String[] DOWNLOAD_ALLOWED_EXTENSION = {
+            // 历史/公开图片
             "bmp", "gif", "jpg", "jpeg", "png", "webp",
             // word excel powerpoint
             "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
@@ -40,6 +57,11 @@ public class MimeTypeUtils
             "mp4", "avi", "rmvb",
             // pdf
             "pdf" };
+
+    /**
+     * 兼容旧引用：通用文件上传默认允许的扩展名（仅通用文件，不含图片）
+     */
+    public static final String[] DEFAULT_ALLOWED_EXTENSION = GENERAL_FILE_EXTENSION;
 
     public static String getExtension(String prefix)
     {
